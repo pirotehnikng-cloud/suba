@@ -159,7 +159,7 @@ const ru: Translations = {
   categoryLabel: 'Категория',
   reminderLabel: 'Напоминать за',
   paymentMethodLabel: 'Способ оплаты',
-  paymentMethodPlaceholder: 'Visa •• 4821, Kaspi...',
+  paymentMethodPlaceholder: 'Visa •• 4821, Мир...',
   noteLabel: 'Заметка',
   notePlaceholder: 'Тариф, аккаунт или условия отмены',
   colorLabel: 'Цвет значка',

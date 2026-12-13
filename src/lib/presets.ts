@@ -108,7 +108,7 @@ export function createDemoSubscriptions(): Subscription[] {
       status: 'active',
       color: '#228BE6',
       reminderDays: 3,
-      paymentMethod: 'Kaspi •• 3390',
+      paymentMethod: 'Мир •• 3390',
       note: '',
       createdAt: now,
       updatedAt: now,
