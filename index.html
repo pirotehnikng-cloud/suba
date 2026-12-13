@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0F2A22" />
     <meta name="description" content="Suba — calm, cross-platform subscription manager with RU/EN support." />
-    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
-    <link rel="apple-touch-icon" href="./logo.svg" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <link rel="apple-touch-icon" href="/logo.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,8 +16,19 @@
     />
     <title>Suba — Subscription Manager</title>
   </head>
-  <body class="bg-cream-100 text-pine-950 antialiased dark:bg-pine-950 dark:text-cream-100">
+  <body style="background-color:#FAF7F2;color:#091A15;" class="bg-cream-100 text-pine-950 antialiased dark:bg-pine-950 dark:text-cream-100">
     <div id="root"></div>
+    <script>
+      window.addEventListener('error', function (e) {
+        var root = document.getElementById('root');
+        if (root && !root.hasChildNodes()) {
+          root.innerHTML =
+            '<pre style="padding:24px;font-family:monospace;white-space:pre-wrap;color:#b91c1c;">Suba startup error:\n' +
+            (e.message || e.error || 'Unknown error') +
+            '</pre>';
+        }
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
