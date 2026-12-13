@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Cloud,
+  Info,
   List,
   Moon,
   Pause,
@@ -35,6 +36,7 @@ import {
   pushSingleSubscription,
   syncWithSupabase,
 } from './lib/supabase';
+import { AboutModal } from './components/AboutModal';
 import { CalendarView } from './components/CalendarView';
 import { ServiceIcon } from './components/ServiceIcon';
 import { SettingsModal } from './components/SettingsModal';
@@ -59,6 +61,7 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Subscription | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -450,6 +453,17 @@ export default function App() {
               )}
             </button>
 
+            {/* About & updates */}
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              aria-label={settings.language === 'ru' ? 'О программе' : 'About'}
+              title={settings.language === 'ru' ? 'О программе' : 'About'}
+              className="rounded-xl border border-cream-300 bg-white p-2 transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              <Info className="h-4 w-4" />
+            </button>
+
             {/* Settings */}
             <button
               type="button"
@@ -771,6 +785,12 @@ export default function App() {
         onClearAll={handleClearAll}
         onSyncNow={runSync}
         onAuthChanged={refreshAuthAndSync}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        language={settings.language}
+        onClose={() => setAboutOpen(false)}
       />
 
       {/* Toast */}

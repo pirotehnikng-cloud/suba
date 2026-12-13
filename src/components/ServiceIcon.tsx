@@ -234,11 +234,11 @@ const BRAND_MARKS: BrandMatch[] = [
     ),
   },
   {
-    match: ['kaspi', 'каспи'],
-    color: '#F14635',
+    match: ['мир', 'mir'],
+    color: '#4DB45E',
     render: (cls) => (
       <svg viewBox="0 0 24 24" className={cls} fill="currentColor" aria-hidden="true">
-        <path d="M6.5 4h3.1v6.8L15.2 4h3.6l-6.1 7.2L19 20h-3.7l-5.7-7.2V20H6.5V4z" />
+        <path d="M3 16.5V7.5h3.1l2.2 5.4 2.2-5.4h3.1v9h-2.5v-5l-1.9 4.5H7.4l-1.9-4.5v5H3zm12.2 0v-9h2.6v5.2l2.4-3.4c.5-.8 1.2-1.8 2.4-1.8h.4v9h-2.5v-5.3l-2.6 3.7c-.5.7-1.1 1.6-2.7 1.6z" />
       </svg>
     ),
   },
