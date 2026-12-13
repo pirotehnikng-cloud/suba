@@ -1,0 +1,63 @@
+-- Suba — Supabase schema with Row Level Security (RLS)
+-- Paste and run this in Supabase Dashboard → SQL Editor → New query
+
+create table if not exists public.subscriptions (
+  id text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text not null,
+  price numeric(12, 2) not null check (price >= 0),
+  currency text not null check (currency in ('USD', 'EUR', 'RUB', 'KZT')),
+  cycle text not null check (cycle in ('weekly', 'monthly', 'quarterly', 'yearly')),
+  next_billing_date date not null,
+  category text not null,
+  status text not null check (status in ('active', 'paused')),
+  color text not null default '#102A21',
+  reminder_days integer not null default 3,
+  payment_method text,
+  note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists subscriptions_user_id_idx on public.subscriptions (user_id);
+
+alter table public.subscriptions enable row level security;
+
+drop policy if exists "Users read own subscriptions" on public.subscriptions;
+create policy "Users read own subscriptions"
+  on public.subscriptions for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users insert own subscriptions" on public.subscriptions;
+create policy "Users insert own subscriptions"
+  on public.subscriptions for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users update own subscriptions" on public.subscriptions;
+create policy "Users update own subscriptions"
+  on public.subscriptions for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users delete own subscriptions" on public.subscriptions;
+create policy "Users delete own subscriptions"
+  on public.subscriptions for delete
+  using (auth.uid() = user_id);
+
+-- User settings table
+create table if not exists public.user_settings (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  language text not null default 'ru' check (language in ('ru', 'en')),
+  base_currency text not null default 'RUB' check (base_currency in ('USD', 'EUR', 'RUB', 'KZT')),
+  theme text not null default 'dark' check (theme in ('light', 'dark')),
+  rates jsonb not null default '{"USD": 1, "EUR": 0.92, "RUB": 92, "KZT": 495}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_settings enable row level security;
+
+drop policy if exists "Users manage own settings" on public.user_settings;
+create policy "Users manage own settings"
+  on public.user_settings for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

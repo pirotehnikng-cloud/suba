@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
+  Cloud,
   List,
   Moon,
   Pause,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sun,
@@ -25,6 +27,13 @@ import { advanceDate, daysUntil, formatShortDate } from './lib/dates';
 import { translations } from './lib/i18n';
 import { createDemoSubscriptions } from './lib/presets';
 import { localStore } from './lib/storage';
+import {
+  deleteRemoteSubscription,
+  getCurrentUser,
+  pushRemoteSettings,
+  pushSingleSubscription,
+  syncWithSupabase,
+} from './lib/supabase';
 import { CalendarView } from './components/CalendarView';
 import { SettingsModal } from './components/SettingsModal';
 import { SubaLogo } from './components/SubaLogo';
@@ -49,8 +58,45 @@ export default function App() {
   const [editing, setEditing] = useState<Subscription | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const t = translations[settings.language];
+
+  const runSync = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncWithSupabase(subscriptions, settings);
+      setSubscriptions(result.subscriptions);
+      if (result.settings) {
+        setSettings((prev) => ({
+          ...prev,
+          ...result.settings,
+          rates: { ...prev.rates, ...(result.settings?.rates ?? {}) },
+        }));
+      }
+      setUserEmail(result.user.email ?? null);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const refreshAuthAndSync = async () => {
+    try {
+      const user = await getCurrentUser();
+      setUserEmail(user?.email ?? null);
+      if (user) {
+        await runSync();
+      }
+    } catch {
+      // ignore offline auth errors
+    }
+  };
+
+  useEffect(() => {
+    void refreshAuthAndSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     localStore.saveSubscriptions(subscriptions);
@@ -72,7 +118,11 @@ export default function App() {
   const showToast = (msg: string) => setToast(msg);
 
   const updateSettings = (patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      if (userEmail) void pushRemoteSettings(next).catch(() => {});
+      return next;
+    });
   };
 
   const handleSaveSubscription = (
@@ -81,11 +131,15 @@ export default function App() {
   ) => {
     const now = new Date().toISOString();
     if (existingId) {
+      let updatedItem: Subscription | null = null;
       setSubscriptions((prev) =>
-        prev.map((item) =>
-          item.id === existingId ? { ...item, ...data, updatedAt: now } : item,
-        ),
+        prev.map((item) => {
+          if (item.id !== existingId) return item;
+          updatedItem = { ...item, ...data, updatedAt: now };
+          return updatedItem;
+        }),
       );
+      if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
     } else {
       const next: Subscription = {
         ...data,
@@ -94,40 +148,46 @@ export default function App() {
         updatedAt: now,
       };
       setSubscriptions((prev) => [next, ...prev]);
+      if (userEmail) void pushSingleSubscription(next).catch(() => {});
     }
   };
 
   const handleTogglePause = (id: string) => {
+    let updatedItem: Subscription | null = null;
     setSubscriptions((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status: item.status === 'active' ? 'paused' : 'active',
-              updatedAt: new Date().toISOString(),
-            }
-          : item,
-      ),
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        updatedItem = {
+          ...item,
+          status: item.status === 'active' ? 'paused' : 'active',
+          updatedAt: new Date().toISOString(),
+        };
+        return updatedItem;
+      }),
     );
+    if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
   };
 
   const handleAdvanceCycle = (id: string) => {
+    let updatedItem: Subscription | null = null;
     setSubscriptions((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              nextBillingDate: advanceDate(item.nextBillingDate, item.cycle),
-              updatedAt: new Date().toISOString(),
-            }
-          : item,
-      ),
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        updatedItem = {
+          ...item,
+          nextBillingDate: advanceDate(item.nextBillingDate, item.cycle),
+          updatedAt: new Date().toISOString(),
+        };
+        return updatedItem;
+      }),
     );
+    if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
   };
 
   const handleDelete = (sub: Subscription) => {
     if (!window.confirm(t.deleteConfirm(sub.name))) return;
     setSubscriptions((prev) => prev.filter((item) => item.id !== sub.id));
+    if (userEmail) void deleteRemoteSubscription(sub.id).catch(() => {});
   };
 
   const handleExport = () => {
@@ -297,9 +357,29 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight">{t.appName}</h1>
-                <span className="rounded-full border border-cream-300 bg-cream-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pine-700 dark:border-pine-700 dark:bg-pine-900 dark:text-cream-300">
-                  {t.localOnlyBadge}
-                </span>
+                {userEmail ? (
+                  <button
+                    type="button"
+                    onClick={() => void runSync().then(() => showToast(t.synced)).catch((e) => showToast(t.syncFailed(e instanceof Error ? e.message : String(e))))}
+                    title={t.syncNow}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 transition hover:border-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  >
+                    {syncing ? (
+                      <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                    ) : (
+                      <Cloud className="h-2.5 w-2.5" />
+                    )}
+                    {t.cloudBadge}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="rounded-full border border-cream-300 bg-cream-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pine-700 transition hover:border-terracotta-500 dark:border-pine-700 dark:bg-pine-900 dark:text-cream-300"
+                  >
+                    {t.localOnlyBadge}
+                  </button>
+                )}
               </div>
               <p className="text-xs text-pine-600 dark:text-cream-300/70">{t.tagline}</p>
             </div>
@@ -661,12 +741,16 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         settings={settings}
+        userEmail={userEmail}
+        syncing={syncing}
         t={t}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onExport={handleExport}
         onImport={handleImport}
         onClearAll={handleClearAll}
+        onSyncNow={runSync}
+        onAuthChanged={refreshAuthAndSync}
       />
 
       {/* Toast */}

@@ -76,6 +76,24 @@ export interface Translations {
   syncSection: string;
   syncBadge: string;
   syncDesc: string;
+  cloudBadge: string;
+  supabaseUrlLabel: string;
+  supabaseAnonKeyLabel: string;
+  saveSupabaseConfig: string;
+  clearSupabaseConfig: string;
+  configSaved: string;
+  emailLabel: string;
+  passwordLabel: string;
+  signIn: string;
+  signUp: string;
+  signOut: string;
+  syncNow: string;
+  syncing: string;
+  synced: string;
+  signedInAs: (email: string) => string;
+  authCheckEmail: string;
+  authSignedIn: string;
+  syncFailed: (msg: string) => string;
   monthTotal: string;
   weekdays: string[];
   localOnlyBadge: string;
@@ -166,10 +184,28 @@ const ru: Translations = {
   importError: 'Неверный формат файла JSON',
   clearAll: 'Очистить всё',
   clearAllConfirm: 'Удалить все подписки из этого браузера? Лучше сначала сделать экспорт JSON.',
-  syncSection: 'Облачная синхронизация',
-  syncBadge: 'Этап 2',
+  syncSection: 'Облачная синхронизация (Supabase)',
+  syncBadge: 'Подключено',
   syncDesc:
-    'Сейчас Suba работает в режиме local-first — данные хранятся только в вашем браузере. Архитектура репозитория уже готова к подключению Supabase для синхронизации между устройствами.',
+    'Подключи свой бесплатный проект Supabase (выполни supabase/schema.sql в SQL Editor), чтобы синхронизировать подписки между Windows, телефоном и вебом.',
+  cloudBadge: 'Облако',
+  supabaseUrlLabel: 'Supabase URL',
+  supabaseAnonKeyLabel: 'Supabase Anon Key',
+  saveSupabaseConfig: 'Сохранить ключи',
+  clearSupabaseConfig: 'Сбросить',
+  configSaved: 'Ключи сохранены',
+  emailLabel: 'Email',
+  passwordLabel: 'Пароль',
+  signIn: 'Войти',
+  signUp: 'Регистрация',
+  signOut: 'Выйти',
+  syncNow: 'Синхронизировать',
+  syncing: 'Синхронизация...',
+  synced: 'Синхронизировано',
+  signedInAs: (email) => `Вход выполнен: ${email}`,
+  authCheckEmail: 'Проверь почту для подтверждения аккаунта',
+  authSignedIn: 'Вход выполнен и данные синхронизированы',
+  syncFailed: (msg) => `Ошибка: ${msg}`,
   monthTotal: 'За месяц',
   weekdays: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
   localOnlyBadge: 'Локально',
@@ -270,10 +306,28 @@ const en: Translations = {
   importError: 'Invalid JSON backup file',
   clearAll: 'Clear all',
   clearAllConfirm: 'Remove all subscriptions from this browser? Consider exporting JSON first.',
-  syncSection: 'Cloud sync',
-  syncBadge: 'Phase 2',
+  syncSection: 'Cloud sync (Supabase)',
+  syncBadge: 'Ready',
   syncDesc:
-    'Suba currently runs local-first — all data stays in your browser. The storage layer is ready to plug in Supabase for cross-device sync.',
+    'Connect your free Supabase project (run supabase/schema.sql in SQL Editor) to sync subscriptions across Windows, mobile, and web.',
+  cloudBadge: 'Cloud',
+  supabaseUrlLabel: 'Supabase URL',
+  supabaseAnonKeyLabel: 'Supabase Anon Key',
+  saveSupabaseConfig: 'Save keys',
+  clearSupabaseConfig: 'Reset',
+  configSaved: 'Keys saved',
+  emailLabel: 'Email',
+  passwordLabel: 'Password',
+  signIn: 'Sign in',
+  signUp: 'Sign up',
+  signOut: 'Sign out',
+  syncNow: 'Sync now',
+  syncing: 'Syncing...',
+  synced: 'Synced',
+  signedInAs: (email) => `Signed in as ${email}`,
+  authCheckEmail: 'Check your email to confirm the account',
+  authSignedIn: 'Signed in and synced',
+  syncFailed: (msg) => `Error: ${msg}`,
   monthTotal: 'Month total',
   weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
   localOnlyBadge: 'Local',

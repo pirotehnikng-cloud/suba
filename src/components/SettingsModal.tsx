@@ -1,35 +1,67 @@
-import { useRef, useState } from 'react';
-import { Cloud, Download, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Cloud, Download, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import type { AppSettings, Currency, Language, Theme } from '../types';
 import { CURRENCIES, fetchLiveRates } from '../lib/currency';
 import type { Translations } from '../lib/i18n';
+import {
+  clearSupabaseConfig,
+  getSupabaseClient,
+  loadSupabaseConfig,
+  saveSupabaseConfig,
+} from '../lib/supabase';
 
 interface SettingsModalProps {
   open: boolean;
   settings: AppSettings;
+  userEmail: string | null;
+  syncing: boolean;
   t: Translations;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onClearAll: () => void;
+  onSyncNow: () => Promise<void>;
+  onAuthChanged: () => Promise<void>;
 }
 
 export function SettingsModal({
   open,
   settings,
+  userEmail,
+  syncing,
   t,
   onClose,
   onUpdateSettings,
   onExport,
   onImport,
   onClearAll,
+  onSyncNow,
+  onAuthChanged,
 }: SettingsModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [rateMessage, setRateMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  // Supabase config & auth state
+  const [sbUrl, setSbUrl] = useState('');
+  const [sbKey, setSbKey] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const cfg = loadSupabaseConfig();
+    setSbUrl(cfg.url);
+    setSbKey(cfg.anonKey);
+    setSyncMsg(null);
+  }, [open]);
+
   if (!open) return null;
+
+  const isConfigured = Boolean(sbUrl.trim() && sbKey.trim());
 
   const handleRefreshRates = async () => {
     setRefreshing(true);
@@ -43,6 +75,58 @@ export function SettingsModal({
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleSaveConfig = () => {
+    saveSupabaseConfig({ url: sbUrl, anonKey: sbKey });
+    setSyncMsg({ kind: 'ok', text: t.configSaved });
+  };
+
+  const handleClearConfig = () => {
+    clearSupabaseConfig();
+    setSbUrl('');
+    setSbKey('');
+    setSyncMsg(null);
+  };
+
+  const handleAuth = async (mode: 'signin' | 'signup') => {
+    if (!email.trim() || !password) return;
+    saveSupabaseConfig({ url: sbUrl, anonKey: sbKey });
+    const client = getSupabaseClient();
+    if (!client) {
+      setSyncMsg({ kind: 'err', text: t.syncFailed('Invalid Supabase URL or key') });
+      return;
+    }
+
+    setAuthBusy(true);
+    setSyncMsg(null);
+    try {
+      if (mode === 'signup') {
+        const { error } = await client.auth.signUp({ email: email.trim(), password });
+        if (error) throw error;
+        setSyncMsg({ kind: 'ok', text: t.authCheckEmail });
+      } else {
+        const { error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+        await onAuthChanged();
+        setPassword('');
+        setSyncMsg({ kind: 'ok', text: t.authSignedIn });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSyncMsg({ kind: 'err', text: t.syncFailed(message) });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    const client = getSupabaseClient();
+    if (client) {
+      await client.auth.signOut();
+    }
+    await onAuthChanged();
+    setSyncMsg(null);
   };
 
   return (
@@ -113,6 +197,147 @@ export function SettingsModal({
                 </select>
               </div>
             </div>
+          </section>
+
+          {/* Supabase Cloud Sync */}
+          <section className="space-y-3 rounded-2xl border border-cream-300 bg-cream-100 p-4 dark:border-pine-700 dark:bg-pine-950/60">
+            <div className="flex items-center gap-2">
+              <Cloud className="h-4 w-4 text-terracotta-500" />
+              <h3 className="text-sm font-semibold">{t.syncSection}</h3>
+              <span className="rounded-full bg-terracotta-500/15 px-2 py-0.5 text-[11px] font-semibold text-terracotta-600 dark:text-terracotta-400">
+                {userEmail ? t.cloudBadge : t.syncBadge}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-pine-700 dark:text-cream-300/80">
+              {t.syncDesc}
+            </p>
+
+            {userEmail ? (
+              <div className="space-y-2.5 pt-1">
+                <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  {t.signedInAs(userEmail)}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={async () => {
+                      setSyncMsg(null);
+                      try {
+                        await onSyncNow();
+                        setSyncMsg({ kind: 'ok', text: t.synced });
+                      } catch (err) {
+                        const msg = err instanceof Error ? err.message : String(err);
+                        setSyncMsg({ kind: 'err', text: t.syncFailed(msg) });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-pine-900 px-3.5 py-2 text-xs font-semibold text-cream-100 transition hover:bg-pine-800 disabled:opacity-60 dark:bg-cream-200 dark:text-pine-950"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                    {syncing ? t.syncing : t.syncNow}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-xs font-medium transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-800"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    {t.signOut}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-1 gap-2">
+                  <input
+                    type="url"
+                    value={sbUrl}
+                    onChange={(e) => setSbUrl(e.target.value)}
+                    placeholder="https://xxxx.supabase.co"
+                    aria-label={t.supabaseUrlLabel}
+                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                  />
+                  <input
+                    type="password"
+                    value={sbKey}
+                    onChange={(e) => setSbKey(e.target.value)}
+                    placeholder={t.supabaseAnonKeyLabel}
+                    aria-label={t.supabaseAnonKeyLabel}
+                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveConfig}
+                      disabled={!isConfigured}
+                      className="rounded-xl bg-pine-900 px-3 py-1.5 text-xs font-medium text-cream-100 disabled:opacity-50 dark:bg-cream-200 dark:text-pine-950"
+                    >
+                      {t.saveSupabaseConfig}
+                    </button>
+                    {isConfigured && (
+                      <button
+                        type="button"
+                        onClick={handleClearConfig}
+                        className="rounded-xl border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium dark:border-pine-700 dark:bg-pine-900"
+                      >
+                        {t.clearSupabaseConfig}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {isConfigured && (
+                  <div className="space-y-2 border-t border-cream-200 pt-3 dark:border-pine-800">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder={t.emailLabel}
+                        className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                      />
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={t.passwordLabel}
+                        className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={() => handleAuth('signin')}
+                        className="rounded-xl bg-terracotta-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
+                      >
+                        {t.signIn}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={() => handleAuth('signup')}
+                        className="rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-xs font-medium transition hover:border-pine-700 disabled:opacity-60 dark:border-pine-700 dark:bg-pine-900"
+                      >
+                        {t.signUp}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {syncMsg && (
+              <p
+                className={`text-xs font-medium ${
+                  syncMsg.kind === 'ok'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-terracotta-600 dark:text-terracotta-400'
+                }`}
+              >
+                {syncMsg.text}
+              </p>
+            )}
           </section>
 
           {/* Exchange Rates */}
@@ -214,20 +439,6 @@ export function SettingsModal({
                 {t.clearAll}
               </button>
             </div>
-          </section>
-
-          {/* Cloud sync placeholder */}
-          <section className="rounded-2xl border border-cream-300 bg-cream-100 p-4 dark:border-pine-700 dark:bg-pine-950/60">
-            <div className="mb-1.5 flex items-center gap-2">
-              <Cloud className="h-4 w-4 text-terracotta-500" />
-              <h3 className="text-sm font-semibold">{t.syncSection}</h3>
-              <span className="rounded-full bg-terracotta-500/15 px-2 py-0.5 text-[11px] font-semibold text-terracotta-600 dark:text-terracotta-400">
-                {t.syncBadge}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-pine-700 dark:text-cream-300/80">
-              {t.syncDesc}
-            </p>
           </section>
         </div>
       </div>
