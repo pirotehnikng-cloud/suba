@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Suba — minimalist cross-platform subscription manager (Windows & PWA, RU/EN, Supabase)",
+  "author": "Suba",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -10,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "dist:win": "npm run build && electron-builder --win --x64"
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },
   "build": {
     "appId": "app.suba.manager",
