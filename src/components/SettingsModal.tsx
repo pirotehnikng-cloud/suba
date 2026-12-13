@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
-import { Cloud, Download, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bell, Cloud, Download, FileSpreadsheet, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart';
 import type { AppSettings, Currency, Language, Theme } from '../types';
 import { CURRENCIES, fetchLiveRates } from '../lib/currency';
 import type { Translations } from '../lib/i18n';
+import { isTauriEnv } from '../lib/notifications';
 import {
   clearEncryptionKey,
   getSupabaseClient,
@@ -20,6 +22,7 @@ interface SettingsModalProps {
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onExport: () => void;
+  onExportCsv: () => void;
   onImport: (file: File) => void;
   onClearAll: () => void;
   onSyncNow: () => Promise<void>;
@@ -37,6 +40,7 @@ export function SettingsModal({
   onClose,
   onUpdateSettings,
   onExport,
+  onExportCsv,
   onImport,
   onClearAll,
   onSyncNow,
@@ -53,10 +57,36 @@ export function SettingsModal({
   const [unlockPassword, setUnlockPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [autostart, setAutostart] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState(settings.monthlyBudget ? String(settings.monthlyBudget) : '');
+
+  useEffect(() => {
+    if (!open) return;
+    setBudgetDraft(settings.monthlyBudget ? String(settings.monthlyBudget) : '');
+    if (isTauriEnv()) {
+      isAutostartEnabled()
+        .then((enabled) => setAutostart(enabled))
+        .catch(() => {});
+    }
+  }, [open, settings.monthlyBudget]);
 
   if (!open) return null;
 
   const isRu = settings.language === 'ru';
+
+  const handleToggleAutostart = async () => {
+    try {
+      if (autostart) {
+        await disableAutostart();
+        setAutostart(false);
+      } else {
+        await enableAutostart();
+        setAutostart(true);
+      }
+    } catch {
+      // ignore on unsupported environments
+    }
+  };
 
   const handleRefreshRates = async () => {
     setRefreshing(true);
@@ -269,6 +299,54 @@ export function SettingsModal({
                   <option value="light">{t.themeLight}</option>
                   <option value="dark">{t.themeDark}</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium">
+                  {isRu ? `Месячный лимит (${settings.baseCurrency})` : `Monthly budget (${settings.baseCurrency})`}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="10"
+                  value={budgetDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setBudgetDraft(val);
+                    const num = parseFloat(val);
+                    onUpdateSettings({
+                      monthlyBudget: !Number.isNaN(num) && num > 0 ? num : undefined,
+                    });
+                  }}
+                  placeholder={isRu ? 'Без лимита' : 'No limit'}
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm dark:border-pine-700 dark:bg-pine-950"
+                />
+              </div>
+
+              <div className="flex flex-col justify-end gap-2">
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs font-medium dark:border-pine-700 dark:bg-pine-950">
+                  <input
+                    type="checkbox"
+                    checked={settings.notificationsEnabled !== false}
+                    onChange={(e) => onUpdateSettings({ notificationsEnabled: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-terracotta-500"
+                  />
+                  <Bell className="h-3.5 w-3.5 text-terracotta-500" />
+                  <span>{isRu ? 'Уведомления' : 'Notifications'}</span>
+                </label>
+                {isTauriEnv() && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs font-medium dark:border-pine-700 dark:bg-pine-950">
+                    <input
+                      type="checkbox"
+                      checked={autostart}
+                      onChange={() => void handleToggleAutostart()}
+                      className="h-3.5 w-3.5 accent-terracotta-500"
+                    />
+                    <span>{isRu ? 'Запуск с Windows' : 'Launch at startup'}</span>
+                  </label>
+                )}
               </div>
             </div>
           </section>
@@ -528,6 +606,15 @@ export function SettingsModal({
               >
                 <Download className="h-4 w-4" />
                 {t.exportJson}
+              </button>
+
+              <button
+                type="button"
+                onClick={onExportCsv}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-sm font-medium transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-800"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                {isRu ? 'Экспорт CSV' : 'Export CSV'}
               </button>
 
               <button

@@ -20,6 +20,8 @@ export function getDefaultSettings(): AppSettings {
     baseCurrency: language === 'ru' ? 'RUB' : 'USD',
     theme: prefersDark ? 'dark' : 'light',
     rates: { ...DEFAULT_RATES },
+    monthlyBudget: undefined,
+    notificationsEnabled: true,
   };
 }
 
@@ -61,6 +63,14 @@ export const localStore = {
           ...DEFAULT_RATES,
           ...(parsed.rates ?? {}),
         },
+        monthlyBudget:
+          typeof parsed.monthlyBudget === 'number' && parsed.monthlyBudget > 0
+            ? parsed.monthlyBudget
+            : undefined,
+        notificationsEnabled:
+          typeof parsed.notificationsEnabled === 'boolean'
+            ? parsed.notificationsEnabled
+            : true,
       };
     } catch {
       return fallback;

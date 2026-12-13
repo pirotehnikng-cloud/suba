@@ -31,6 +31,8 @@ export interface Subscription {
   status: SubscriptionStatus;
   color: string;
   reminderDays: number;
+  isTrial?: boolean;
+  splitCount?: number; // 1 = solo, 2+ = shared/family split
   paymentMethod?: string;
   note?: string;
   createdAt: string;
@@ -51,6 +53,8 @@ export interface AppSettings {
   baseCurrency: Currency;
   theme: Theme;
   rates: ExchangeRates;
+  monthlyBudget?: number;
+  notificationsEnabled?: boolean;
 }
 
 export interface AppDataBackup {

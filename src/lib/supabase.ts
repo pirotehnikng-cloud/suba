@@ -59,6 +59,8 @@ interface EncryptedSubscriptionFields {
   status: SubscriptionStatus;
   color: string;
   reminderDays: number;
+  isTrial?: boolean;
+  splitCount?: number;
   paymentMethod?: string;
   note?: string;
 }
@@ -136,6 +138,8 @@ async function subscriptionToRow(
     status: sub.status,
     color: sub.color,
     reminderDays: sub.reminderDays,
+    isTrial: sub.isTrial,
+    splitCount: sub.splitCount,
     paymentMethod: sub.paymentMethod,
     note: sub.note,
   };

@@ -46,6 +46,8 @@ export function SubscriptionModal({
   const [nextBillingDate, setNextBillingDate] = useState(todayISO());
   const [category, setCategory] = useState<Category>('other');
   const [reminderDays, setReminderDays] = useState('3');
+  const [isTrial, setIsTrial] = useState(false);
+  const [splitCount, setSplitCount] = useState('1');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState('#0F2A22');
@@ -60,6 +62,8 @@ export function SubscriptionModal({
       setNextBillingDate(initial.nextBillingDate);
       setCategory(initial.category);
       setReminderDays(String(initial.reminderDays));
+      setIsTrial(Boolean(initial.isTrial));
+      setSplitCount(String(initial.splitCount && initial.splitCount > 1 ? initial.splitCount : 1));
       setPaymentMethod(initial.paymentMethod ?? '');
       setNote(initial.note ?? '');
       setColor(initial.color);
@@ -71,6 +75,8 @@ export function SubscriptionModal({
       setNextBillingDate(todayISO());
       setCategory('streaming');
       setReminderDays('3');
+      setIsTrial(false);
+      setSplitCount('1');
       setPaymentMethod('');
       setNote('');
       setColor('#0F2A22');
@@ -95,6 +101,8 @@ export function SubscriptionModal({
         status: initial?.status ?? 'active',
         color,
         reminderDays: Math.max(0, parseInt(reminderDays, 10) || 0),
+        isTrial: isTrial || undefined,
+        splitCount: Math.max(1, parseInt(splitCount, 10) || 1),
         paymentMethod: paymentMethod.trim() || undefined,
         note: note.trim() || undefined,
       },
@@ -267,6 +275,32 @@ export function SubscriptionModal({
                 </span>
               </div>
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 items-end gap-3">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">
+                {t.daysBefore === 'дн.' ? 'Делить на (чел.)' : 'Split between'}
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={splitCount}
+                onChange={(e) => setSplitCount(e.target.value)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm font-medium dark:border-pine-700 dark:bg-pine-950">
+              <input
+                type="checkbox"
+                checked={isTrial}
+                onChange={(e) => setIsTrial(e.target.checked)}
+                className="h-4 w-4 rounded accent-terracotta-500"
+              />
+              <span>{t.daysBefore === 'дн.' ? 'Пробный период' : 'Free trial'}</span>
+            </label>
           </div>
 
           <div>

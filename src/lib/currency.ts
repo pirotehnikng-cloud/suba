@@ -31,6 +31,11 @@ export function convertCurrency(
   return inUsd * toRate;
 }
 
+export function effectivePrice(sub: { price: number; splitCount?: number }): number {
+  const split = sub.splitCount && sub.splitCount > 1 ? sub.splitCount : 1;
+  return sub.price / split;
+}
+
 export function toMonthlyAmount(price: number, cycle: BillingCycle): number {
   switch (cycle) {
     case 'weekly':

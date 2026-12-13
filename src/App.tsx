@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
   CalendarDays,
   CheckCircle2,
   Cloud,
@@ -20,12 +21,15 @@ import type { AppSettings, Category, Currency, Subscription } from './types';
 import {
   convertCurrency,
   CURRENCIES,
+  effectivePrice,
   formatMoney,
   toMonthlyAmount,
   toYearlyAmount,
 } from './lib/currency';
 import { advanceDate, daysUntil, formatShortDate } from './lib/dates';
+import { exportSubscriptionsCsv } from './lib/export';
 import { translations } from './lib/i18n';
+import { checkAndNotifyUpcoming } from './lib/notifications';
 import { createDemoSubscriptions } from './lib/presets';
 import { localStore } from './lib/storage';
 import {
@@ -37,13 +41,14 @@ import {
   syncWithSupabase,
 } from './lib/supabase';
 import { AboutModal } from './components/AboutModal';
+import { AnalyticsView } from './components/AnalyticsView';
 import { CalendarView } from './components/CalendarView';
 import { ServiceIcon } from './components/ServiceIcon';
 import { SettingsModal } from './components/SettingsModal';
 import { SubaLogo } from './components/SubaLogo';
 import { SubscriptionModal } from './components/SubscriptionModal';
 
-type ViewMode = 'list' | 'calendar';
+type ViewMode = 'list' | 'calendar' | 'analytics';
 type StatusFilter = 'all' | 'active' | 'paused';
 type SortMode = 'date' | 'price' | 'name';
 
@@ -56,6 +61,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | Category>('all');
+  const [dueSoonOnly, setDueSoonOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortMode>('date');
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -109,6 +115,16 @@ export default function App() {
     void refreshAuthAndSync();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Run renewal notifications check on startup and every 6 hours while minimized to tray.
+  useEffect(() => {
+    if (settings.notificationsEnabled === false) return;
+    void checkAndNotifyUpcoming(subscriptions, settings.language);
+    const interval = window.setInterval(() => {
+      void checkAndNotifyUpcoming(subscriptions, settings.language);
+    }, 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [subscriptions, settings.language, settings.notificationsEnabled]);
 
   useEffect(() => {
     localStore.saveSubscriptions(subscriptions);
@@ -243,14 +259,15 @@ export default function App() {
     let dueSoon = 0;
 
     for (const sub of active) {
+      const share = effectivePrice(sub);
       monthly += convertCurrency(
-        toMonthlyAmount(sub.price, sub.cycle),
+        toMonthlyAmount(share, sub.cycle),
         sub.currency,
         settings.baseCurrency,
         settings.rates,
       );
       yearly += convertCurrency(
-        toYearlyAmount(sub.price, sub.cycle),
+        toYearlyAmount(share, sub.cycle),
         sub.currency,
         settings.baseCurrency,
         settings.rates,
@@ -267,6 +284,11 @@ export default function App() {
     const list = subscriptions.filter((sub) => {
       if (statusFilter !== 'all' && sub.status !== statusFilter) return false;
       if (categoryFilter !== 'all' && sub.category !== categoryFilter) return false;
+      if (dueSoonOnly) {
+        if (sub.status !== 'active') return false;
+        const d = daysUntil(sub.nextBillingDate);
+        if (d < 0 || d > 7) return false;
+      }
       if (
         q &&
         !sub.name.toLowerCase().includes(q) &&
@@ -303,6 +325,7 @@ export default function App() {
     search,
     statusFilter,
     categoryFilter,
+    dueSoonOnly,
     sortBy,
     settings.baseCurrency,
     settings.rates,
@@ -491,32 +514,75 @@ export default function App() {
 
         {/* KPI Cards */}
         <section className="mb-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-3xl bg-pine-900 p-5 text-cream-100 shadow-sm dark:border dark:border-pine-800">
+          <button
+            type="button"
+            onClick={() => setView('analytics')}
+            className="rounded-3xl bg-pine-900 p-5 text-left text-cream-100 shadow-sm transition hover:bg-pine-800 dark:border dark:border-pine-800"
+          >
             <div className="text-xs font-medium text-cream-300/80">{t.monthlySpend}</div>
             <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
               {formatMoney(metrics.monthly, settings.baseCurrency, settings.language)}
             </div>
-          </div>
+            {settings.monthlyBudget && settings.monthlyBudget > 0 && (
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-cream-100/20">
+                <div
+                  className={`h-full rounded-full ${
+                    metrics.monthly > settings.monthlyBudget ? 'bg-red-400' : 'bg-terracotta-400'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, (metrics.monthly / settings.monthlyBudget) * 100)}%`,
+                  }}
+                />
+              </div>
+            )}
+          </button>
 
-          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+          <button
+            type="button"
+            onClick={() => setView('analytics')}
+            className="rounded-3xl border border-cream-300 bg-white p-5 text-left shadow-sm transition hover:border-pine-600/40 dark:border-pine-800 dark:bg-pine-900"
+          >
             <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
               {t.yearlySpend}
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
               {formatMoney(metrics.yearly, settings.baseCurrency, settings.language)}
             </div>
-          </div>
+          </button>
 
-          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+          <button
+            type="button"
+            onClick={() => {
+              setView('list');
+              setDueSoonOnly(false);
+              setStatusFilter((prev) => (prev === 'active' ? 'all' : 'active'));
+            }}
+            className={`rounded-3xl border p-5 text-left shadow-sm transition ${
+              statusFilter === 'active' && !dueSoonOnly && view === 'list'
+                ? 'border-terracotta-500 bg-terracotta-500/5'
+                : 'border-cream-300 bg-white hover:border-pine-600/40 dark:border-pine-800 dark:bg-pine-900'
+            }`}
+          >
             <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
               {t.activeCount}
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
               {metrics.activeCount}
             </div>
-          </div>
+          </button>
 
-          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+          <button
+            type="button"
+            onClick={() => {
+              setView('list');
+              setDueSoonOnly((prev) => !prev);
+            }}
+            className={`rounded-3xl border p-5 text-left shadow-sm transition ${
+              dueSoonOnly && view === 'list'
+                ? 'border-terracotta-500 bg-terracotta-500/10'
+                : 'border-cream-300 bg-white hover:border-terracotta-500/60 dark:border-pine-800 dark:bg-pine-900'
+            }`}
+          >
             <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
               {t.dueSoon}
             </div>
@@ -532,7 +598,7 @@ export default function App() {
                 {t.dueSoonHint}
               </span>
             </div>
-          </div>
+          </button>
         </section>
 
         {/* Controls bar */}
@@ -561,6 +627,18 @@ export default function App() {
             >
               <CalendarDays className="h-4 w-4" />
               {t.calendarView}
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('analytics')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
+                view === 'analytics'
+                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+              }`}
+            >
+              <BarChart3 className="h-4 w-4" />
+              {settings.language === 'ru' ? 'Аналитика' : 'Analytics'}
             </button>
           </div>
 
@@ -615,7 +693,21 @@ export default function App() {
         </section>
 
         {/* Main view */}
-        {view === 'calendar' ? (
+        {view === 'analytics' ? (
+          <AnalyticsView
+            subscriptions={subscriptions}
+            baseCurrency={settings.baseCurrency}
+            rates={settings.rates}
+            language={settings.language}
+            monthlyBudget={settings.monthlyBudget}
+            t={t}
+            onSelectSubscription={(sub) => {
+              setEditing(sub);
+              setModalOpen(true);
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        ) : view === 'calendar' ? (
           <CalendarView
             subscriptions={subscriptions}
             baseCurrency={settings.baseCurrency}
@@ -658,8 +750,9 @@ export default function App() {
         ) : (
           <div className="space-y-2.5">
             {filtered.map((sub) => {
+              const share = effectivePrice(sub);
               const converted = convertCurrency(
-                sub.price,
+                share,
                 sub.currency,
                 settings.baseCurrency,
                 settings.rates,
@@ -678,6 +771,16 @@ export default function App() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="truncate text-[15px] font-semibold">{sub.name}</h3>
+                        {sub.isTrial && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                            Trial
+                          </span>
+                        )}
+                        {sub.splitCount && sub.splitCount > 1 && (
+                          <span className="rounded-full bg-cream-200 px-2 py-0.5 text-[11px] font-medium text-pine-700 dark:bg-pine-800 dark:text-cream-300">
+                            ÷{sub.splitCount}
+                          </span>
+                        )}
                         {renderDueBadge(sub)}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-pine-600 dark:text-cream-300/70">
@@ -697,7 +800,7 @@ export default function App() {
                   <div className="flex items-center justify-between gap-4 sm:justify-end">
                     <div className="text-left sm:text-right">
                       <div className="text-[15px] font-bold">
-                        {formatMoney(sub.price, sub.currency, settings.language)}{' '}
+                        {formatMoney(share, sub.currency, settings.language)}{' '}
                         <span className="text-xs font-normal text-pine-600 dark:text-cream-300/60">
                           {cycleSuffix(sub.cycle)}
                         </span>
@@ -781,6 +884,7 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onExport={handleExport}
+        onExportCsv={() => exportSubscriptionsCsv(subscriptions, settings, t)}
         onImport={handleImport}
         onClearAll={handleClearAll}
         onSyncNow={runSync}
