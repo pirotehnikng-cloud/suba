@@ -15,6 +15,7 @@ create table if not exists public.subscriptions (
   reminder_days integer not null default 3 check (reminder_days >= 0),
   payment_method text,
   note text,
+  encrypted_payload text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

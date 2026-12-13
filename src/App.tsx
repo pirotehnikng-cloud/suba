@@ -30,6 +30,7 @@ import { localStore } from './lib/storage';
 import {
   deleteRemoteSubscription,
   getCurrentUser,
+  hasEncryptionKey,
   pushRemoteSettings,
   pushSingleSubscription,
   syncWithSupabase,
@@ -59,6 +60,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [encryptionUnlocked, setEncryptionUnlocked] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   const t = translations[settings.language];
@@ -76,6 +79,8 @@ export default function App() {
         }));
       }
       setUserEmail(result.user.email ?? null);
+      setUserId(result.user.id);
+      setEncryptionUnlocked(true);
     } finally {
       setSyncing(false);
     }
@@ -85,7 +90,10 @@ export default function App() {
     try {
       const user = await getCurrentUser();
       setUserEmail(user?.email ?? null);
-      if (user) {
+      setUserId(user?.id ?? null);
+      const unlocked = hasEncryptionKey();
+      setEncryptionUnlocked(unlocked);
+      if (user && unlocked) {
         await runSync();
       }
     } catch {
@@ -360,16 +368,30 @@ export default function App() {
                 {userEmail ? (
                   <button
                     type="button"
-                    onClick={() => void runSync().then(() => showToast(t.synced)).catch((e) => showToast(t.syncFailed(e instanceof Error ? e.message : String(e))))}
-                    title={t.syncNow}
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 transition hover:border-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    onClick={() => {
+                      if (!encryptionUnlocked) {
+                        setSettingsOpen(true);
+                        return;
+                      }
+                      void runSync()
+                        .then(() => showToast(t.synced))
+                        .catch((e) =>
+                          showToast(t.syncFailed(e instanceof Error ? e.message : String(e))),
+                        );
+                    }}
+                    title={encryptionUnlocked ? t.syncNow : t.settings}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition ${
+                      encryptionUnlocked
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-400 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}
                   >
                     {syncing ? (
                       <RefreshCw className="h-2.5 w-2.5 animate-spin" />
                     ) : (
                       <Cloud className="h-2.5 w-2.5" />
                     )}
-                    {t.cloudBadge}
+                    {encryptionUnlocked ? t.cloudBadge : 'AES-256'}
                   </button>
                 ) : (
                   <button
@@ -742,6 +764,8 @@ export default function App() {
         open={settingsOpen}
         settings={settings}
         userEmail={userEmail}
+        userId={userId}
+        encryptionUnlocked={encryptionUnlocked}
         syncing={syncing}
         t={t}
         onClose={() => setSettingsOpen(false)}
