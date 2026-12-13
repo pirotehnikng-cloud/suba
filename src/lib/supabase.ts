@@ -84,6 +84,7 @@ interface RemoteSubscriptionRow {
   payment_method: string | null;
   note: string | null;
   encrypted_payload: string | null;
+  deleted_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -98,6 +99,7 @@ async function rowToSubscription(
       sub: {
         id: row.id,
         ...fields,
+        deletedAt: row.deleted_at ?? undefined,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       },
@@ -120,6 +122,7 @@ async function rowToSubscription(
       reminderDays: row.reminder_days ?? 3,
       paymentMethod: row.payment_method ?? undefined,
       note: row.note ?? undefined,
+      deletedAt: row.deleted_at ?? undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     },
@@ -169,6 +172,7 @@ async function subscriptionToRow(
     payment_method: null,
     note: null,
     encrypted_payload: encryptedPayload,
+    deleted_at: sub.deletedAt ?? null,
     created_at: sub.createdAt,
     updated_at: sub.updatedAt,
   };
@@ -297,11 +301,13 @@ export async function pushSingleSubscription(sub: Subscription): Promise<void> {
   await client.from('subscriptions').upsert(row, { onConflict: 'id' });
 }
 
-export async function deleteRemoteSubscription(id: string): Promise<void> {
+export async function deleteRemoteSubscription(sub: Subscription): Promise<void> {
+  if (!encryptionKey) return;
   const user = await getCurrentUser();
   if (!user) return;
   const client = getSupabaseClient();
-  await client.from('subscriptions').delete().eq('id', id).eq('user_id', user.id);
+  const row = await subscriptionToRow(sub, user.id, encryptionKey);
+  await client.from('subscriptions').upsert(row, { onConflict: 'id' });
 }
 
 export async function pushRemoteSettings(settings: AppSettings): Promise<void> {

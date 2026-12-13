@@ -133,15 +133,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Visible (non-deleted) subscriptions; soft-deleted tombstones remain in `subscriptions`
+  // so offline deletions propagate safely to Supabase during the next sync.
+  const visibleSubscriptions = useMemo(
+    () => subscriptions.filter((s) => !s.deletedAt),
+    [subscriptions],
+  );
+
   // Run renewal notifications check on startup and every 6 hours while minimized to tray.
   useEffect(() => {
     if (settings.notificationsEnabled === false) return;
-    void checkAndNotifyUpcoming(subscriptions, settings.language);
+    void checkAndNotifyUpcoming(visibleSubscriptions, settings.language);
     const interval = window.setInterval(() => {
-      void checkAndNotifyUpcoming(subscriptions, settings.language);
+      void checkAndNotifyUpcoming(visibleSubscriptions, settings.language);
     }, 6 * 60 * 60 * 1000);
     return () => window.clearInterval(interval);
-  }, [subscriptions, settings.language, settings.notificationsEnabled]);
+  }, [visibleSubscriptions, settings.language, settings.notificationsEnabled]);
 
   useEffect(() => {
     localStore.saveSubscriptions(subscriptions);
@@ -302,12 +309,18 @@ export default function App() {
 
   const handleDelete = (sub: Subscription) => {
     if (!window.confirm(t.deleteConfirm(sub.name))) return;
-    setSubscriptions((prev) => prev.filter((item) => item.id !== sub.id));
-    if (userEmail) void deleteRemoteSubscription(sub.id).catch(() => {});
+    const now = new Date().toISOString();
+    const tombstone: Subscription = {
+      ...sub,
+      deletedAt: now,
+      updatedAt: now,
+    };
+    setSubscriptions((prev) => prev.map((item) => (item.id === sub.id ? tombstone : item)));
+    if (userEmail) void deleteRemoteSubscription(tombstone).catch(() => {});
   };
 
   const handleExport = () => {
-    const backup = localStore.exportBackup(subscriptions, settings);
+    const backup = localStore.exportBackup(visibleSubscriptions, settings);
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -341,7 +354,7 @@ export default function App() {
   };
 
   const metrics = useMemo(() => {
-    const active = subscriptions.filter((s) => s.status === 'active');
+    const active = visibleSubscriptions.filter((s) => s.status === 'active');
     let monthly = 0;
     let yearly = 0;
     let dueSoon = 0;
@@ -365,11 +378,11 @@ export default function App() {
     }
 
     return { monthly, yearly, activeCount: active.length, dueSoon };
-  }, [subscriptions, settings.baseCurrency, settings.rates]);
+  }, [visibleSubscriptions, settings.baseCurrency, settings.rates]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = subscriptions.filter((sub) => {
+    const list = visibleSubscriptions.filter((sub) => {
       if (statusFilter === 'all') {
         if (sub.status === 'archived') return false;
       } else if (sub.status !== statusFilter) {
@@ -414,7 +427,7 @@ export default function App() {
 
     return list;
   }, [
-    subscriptions,
+    visibleSubscriptions,
     search,
     statusFilter,
     categoryFilter,
@@ -826,7 +839,7 @@ export default function App() {
         {/* Main view */}
         {view === 'analytics' ? (
           <AnalyticsView
-            subscriptions={subscriptions}
+            subscriptions={visibleSubscriptions}
             baseCurrency={settings.baseCurrency}
             rates={settings.rates}
             language={settings.language}
@@ -841,7 +854,7 @@ export default function App() {
           />
         ) : view === 'calendar' ? (
           <CalendarView
-            subscriptions={subscriptions}
+            subscriptions={visibleSubscriptions}
             baseCurrency={settings.baseCurrency}
             rates={settings.rates}
             language={settings.language}
@@ -851,7 +864,7 @@ export default function App() {
               setModalOpen(true);
             }}
           />
-        ) : subscriptions.length === 0 ? (
+        ) : visibleSubscriptions.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-cream-300 bg-white/70 px-6 py-14 text-center dark:border-pine-700 dark:bg-pine-900/50">
             <SubaLogo className="mx-auto mb-4 h-12 w-12 opacity-90" />
             <h2 className="text-lg font-semibold">{t.noSubscriptionsTitle}</h2>
@@ -1076,8 +1089,8 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onExport={handleExport}
-        onExportCsv={() => exportSubscriptionsCsv(subscriptions, settings, t)}
-        onExportIcs={() => exportSubscriptionsIcs(subscriptions, t)}
+        onExportCsv={() => exportSubscriptionsCsv(visibleSubscriptions, settings, t)}
+        onExportIcs={() => exportSubscriptionsIcs(visibleSubscriptions, t)}
         onImport={handleImport}
         onClearAll={handleClearAll}
         onSyncNow={runSync}

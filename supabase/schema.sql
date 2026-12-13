@@ -16,6 +16,7 @@ create table if not exists public.subscriptions (
   payment_method text,
   note text,
   encrypted_payload text,
+  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -44,6 +44,7 @@ export interface Subscription {
   tags?: string[];
   priceHistory?: PriceHistoryEntry[];
   note?: string;
+  deletedAt?: string; // soft-delete tombstone (ISO) for offline sync
   createdAt: string;
   updatedAt: string;
 }
