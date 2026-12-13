@@ -42,6 +42,10 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: npx tauri build
 
+      - name: Prepare portable executable
+        shell: bash
+        run: cp src-tauri/target/release/suba.exe src-tauri/target/release/Suba-0.2.0-portable.exe
+
       - name: Determine release tag
         id: tag
         shell: bash
@@ -60,5 +64,6 @@ jobs:
           generate_release_notes: true
           make_latest: "true"
           files: |
+            src-tauri/target/release/Suba-0.2.0-portable.exe
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
