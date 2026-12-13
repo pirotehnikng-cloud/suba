@@ -1,5 +1,5 @@
--- Suba — Supabase schema with Row Level Security (RLS)
--- Paste and run this in Supabase Dashboard → SQL Editor → New query
+-- Suba — Hardened Supabase schema with Row Level Security (RLS)
+-- Already applied via migration `init_suba_schema` on project `suba` (eu-central-1).
 
 create table if not exists public.subscriptions (
   id text primary key,
@@ -12,7 +12,7 @@ create table if not exists public.subscriptions (
   category text not null,
   status text not null check (status in ('active', 'paused')),
   color text not null default '#102A21',
-  reminder_days integer not null default 3,
+  reminder_days integer not null default 3 check (reminder_days >= 0),
   payment_method text,
   note text,
   created_at timestamptz not null default now(),
@@ -23,28 +23,30 @@ create index if not exists subscriptions_user_id_idx on public.subscriptions (us
 
 alter table public.subscriptions enable row level security;
 
-drop policy if exists "Users read own subscriptions" on public.subscriptions;
-create policy "Users read own subscriptions"
-  on public.subscriptions for select
-  using (auth.uid() = user_id);
+revoke all on public.subscriptions from anon;
+grant select, insert, update, delete on public.subscriptions to authenticated;
 
-drop policy if exists "Users insert own subscriptions" on public.subscriptions;
+create policy "Users select own subscriptions"
+  on public.subscriptions for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
 create policy "Users insert own subscriptions"
   on public.subscriptions for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
-drop policy if exists "Users update own subscriptions" on public.subscriptions;
 create policy "Users update own subscriptions"
   on public.subscriptions for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
-drop policy if exists "Users delete own subscriptions" on public.subscriptions;
 create policy "Users delete own subscriptions"
   on public.subscriptions for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
--- User settings table
 create table if not exists public.user_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
   language text not null default 'ru' check (language in ('ru', 'en')),
@@ -56,8 +58,26 @@ create table if not exists public.user_settings (
 
 alter table public.user_settings enable row level security;
 
-drop policy if exists "Users manage own settings" on public.user_settings;
-create policy "Users manage own settings"
-  on public.user_settings for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+revoke all on public.user_settings from anon;
+grant select, insert, update, delete on public.user_settings to authenticated;
+
+create policy "Users select own settings"
+  on public.user_settings for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy "Users insert own settings"
+  on public.user_settings for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users update own settings"
+  on public.user_settings for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users delete own settings"
+  on public.user_settings for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);

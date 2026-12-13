@@ -4,14 +4,22 @@ import { DEFAULT_RATES } from './currency';
 
 const CONFIG_KEY = 'suba:supabase-config:v1';
 
+// Public client defaults for the official Suba Supabase project (eu-central-1).
+// Publishable keys are safe in client apps; row access is enforced strictly by Postgres RLS.
+const DEFAULT_SUPABASE_URL = 'https://qfyfilqevsludcszbqvy.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Alz38LrZUnWuaxKe50elOw_2C5CqdwK';
+
 export interface SupabaseConfig {
   url: string;
   anonKey: string;
 }
 
 export function loadSupabaseConfig(): SupabaseConfig {
-  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-  const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
+  const envUrl =
+    (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || DEFAULT_SUPABASE_URL;
+  const envKey =
+    (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
+    DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
   try {
     const raw = localStorage.getItem(CONFIG_KEY);

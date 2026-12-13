@@ -46,6 +46,7 @@ export function SettingsModal({
   // Supabase config & auth state
   const [sbUrl, setSbUrl] = useState('');
   const [sbKey, setSbKey] = useState('');
+  const [showServerConfig, setShowServerConfig] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -248,46 +249,8 @@ export function SettingsModal({
               </div>
             ) : (
               <div className="space-y-3 pt-1">
-                <div className="grid grid-cols-1 gap-2">
-                  <input
-                    type="url"
-                    value={sbUrl}
-                    onChange={(e) => setSbUrl(e.target.value)}
-                    placeholder="https://xxxx.supabase.co"
-                    aria-label={t.supabaseUrlLabel}
-                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
-                  />
-                  <input
-                    type="password"
-                    value={sbKey}
-                    onChange={(e) => setSbKey(e.target.value)}
-                    placeholder={t.supabaseAnonKeyLabel}
-                    aria-label={t.supabaseAnonKeyLabel}
-                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSaveConfig}
-                      disabled={!isConfigured}
-                      className="rounded-xl bg-pine-900 px-3 py-1.5 text-xs font-medium text-cream-100 disabled:opacity-50 dark:bg-cream-200 dark:text-pine-950"
-                    >
-                      {t.saveSupabaseConfig}
-                    </button>
-                    {isConfigured && (
-                      <button
-                        type="button"
-                        onClick={handleClearConfig}
-                        className="rounded-xl border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium dark:border-pine-700 dark:bg-pine-900"
-                      >
-                        {t.clearSupabaseConfig}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
                 {isConfigured && (
-                  <div className="space-y-2 border-t border-cream-200 pt-3 dark:border-pine-800">
+                  <div className="space-y-2">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <input
                         type="email"
@@ -304,23 +267,72 @@ export function SettingsModal({
                         className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
                       />
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleAuth('signin')}
+                          className="rounded-xl bg-terracotta-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
+                        >
+                          {t.signIn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleAuth('signup')}
+                          className="rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-xs font-medium transition hover:border-pine-700 disabled:opacity-60 dark:border-pine-700 dark:bg-pine-900"
+                        >
+                          {t.signUp}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowServerConfig((v) => !v)}
+                        className="text-[11px] font-medium text-pine-600 underline-offset-2 hover:underline dark:text-cream-300/70"
+                      >
+                        {settings.language === 'ru' ? 'Свой сервер' : 'Custom server'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {(!isConfigured || showServerConfig) && (
+                  <div className="grid grid-cols-1 gap-2 border-t border-cream-200 pt-3 dark:border-pine-800">
+                    <input
+                      type="url"
+                      value={sbUrl}
+                      onChange={(e) => setSbUrl(e.target.value)}
+                      placeholder="https://xxxx.supabase.co"
+                      aria-label={t.supabaseUrlLabel}
+                      className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                    />
+                    <input
+                      type="password"
+                      value={sbKey}
+                      onChange={(e) => setSbKey(e.target.value)}
+                      placeholder={t.supabaseAnonKeyLabel}
+                      aria-label={t.supabaseAnonKeyLabel}
+                      className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs dark:border-pine-700 dark:bg-pine-900"
+                    />
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        disabled={authBusy}
-                        onClick={() => handleAuth('signin')}
-                        className="rounded-xl bg-terracotta-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
+                        onClick={handleSaveConfig}
+                        disabled={!isConfigured}
+                        className="rounded-xl bg-pine-900 px-3 py-1.5 text-xs font-medium text-cream-100 disabled:opacity-50 dark:bg-cream-200 dark:text-pine-950"
                       >
-                        {t.signIn}
+                        {t.saveSupabaseConfig}
                       </button>
-                      <button
-                        type="button"
-                        disabled={authBusy}
-                        onClick={() => handleAuth('signup')}
-                        className="rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-xs font-medium transition hover:border-pine-700 disabled:opacity-60 dark:border-pine-700 dark:bg-pine-900"
-                      >
-                        {t.signUp}
-                      </button>
+                      {isConfigured && (
+                        <button
+                          type="button"
+                          onClick={handleClearConfig}
+                          className="rounded-xl border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium dark:border-pine-700 dark:bg-pine-900"
+                        >
+                          {t.clearSupabaseConfig}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
