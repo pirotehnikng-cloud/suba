@@ -5,6 +5,7 @@ import { CURRENCIES } from '../lib/currency';
 import { todayISO } from '../lib/dates';
 import type { Translations } from '../lib/i18n';
 import { COLOR_SWATCHES, SERVICE_PRESETS } from '../lib/presets';
+import { findBrandMatch, ServiceIcon } from './ServiceIcon';
 
 interface SubscriptionModalProps {
   open: boolean;
@@ -142,12 +143,9 @@ export function SubscriptionModal({
                     setCurrency(preset.defaultCurrency);
                     setPrice(String(preset.defaultPrice));
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-2.5 py-1 text-xs font-medium text-pine-900 transition hover:border-terracotta-500 dark:border-pine-700 dark:bg-pine-800 dark:text-cream-100 dark:hover:border-terracotta-400"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white py-1 pl-1.5 pr-2.5 text-xs font-medium text-pine-900 transition hover:border-terracotta-500 dark:border-pine-700 dark:bg-pine-800 dark:text-cream-100 dark:hover:border-terracotta-400"
                 >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: preset.color }}
-                  />
+                  <ServiceIcon name={preset.name} color={preset.color} size="sm" />
                   {preset.name}
                 </button>
               ))}
@@ -158,14 +156,24 @@ export function SubscriptionModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-sm font-medium">{t.nameLabel}</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t.namePlaceholder}
-              className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-500/20 dark:border-pine-700 dark:bg-pine-950"
-            />
+            <div className="flex items-center gap-3">
+              <ServiceIcon name={name || 'S'} color={color} size="md" />
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setName(next);
+                  const matched = findBrandMatch(next);
+                  if (matched?.color && !initial) {
+                    setColor(matched.color);
+                  }
+                }}
+                placeholder={t.namePlaceholder}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-500/20 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

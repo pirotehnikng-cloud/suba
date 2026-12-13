@@ -1,7 +1,7 @@
 {
   "name": "suba",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Suba — lightweight cross-platform subscription manager (Rust/Tauri, RU/EN, Supabase)",
   "author": "Suba",
   "type": "module",

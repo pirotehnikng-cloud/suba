@@ -36,6 +36,7 @@ import {
   syncWithSupabase,
 } from './lib/supabase';
 import { CalendarView } from './components/CalendarView';
+import { ServiceIcon } from './components/ServiceIcon';
 import { SettingsModal } from './components/SettingsModal';
 import { SubaLogo } from './components/SubaLogo';
 import { SubscriptionModal } from './components/SubscriptionModal';
@@ -659,12 +660,7 @@ export default function App() {
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3.5">
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-bold text-white shadow-sm"
-                      style={{ backgroundColor: sub.color }}
-                    >
-                      {sub.name.slice(0, 1).toUpperCase()}
-                    </div>
+                    <ServiceIcon name={sub.name} color={sub.color} size="md" />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="truncate text-[15px] font-semibold">{sub.name}</h3>
