@@ -2,6 +2,7 @@ node_modules
 dist
 dist-ssr
 release
+src-tauri/target
 *.local
 *.tsbuildinfo
 .env
