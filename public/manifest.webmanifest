@@ -1,7 +1,7 @@
 {
   "name": "Suba",
   "short_name": "Suba",
-  "description": "Calm, cross-platform subscription manager (RU/EN, local-first PWA).",
+  "description": "Calm, cross-platform subscription manager (RU/EN, AES-256 cloud sync).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +9,15 @@
   "theme_color": "#0F2A22",
   "icons": [
     {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./logo.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }
