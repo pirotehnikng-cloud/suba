@@ -86,3 +86,11 @@ export async function decryptPayload<T>(payload: string, key: CryptoKey): Promis
   );
   return JSON.parse(new TextDecoder().decode(plainBuffer)) as T;
 }
+
+export async function hashPin(pin: string): Promise<string> {
+  const enc = new TextEncoder();
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(`suba-pin-v1:${pin}`));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}

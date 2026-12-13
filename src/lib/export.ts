@@ -63,3 +63,64 @@ export function exportSubscriptionsCsv(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+function escapeIcs(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+function rruleForCycle(cycle: Subscription['cycle']): string {
+  switch (cycle) {
+    case 'weekly':
+      return 'FREQ=WEEKLY';
+    case 'monthly':
+      return 'FREQ=MONTHLY';
+    case 'quarterly':
+      return 'FREQ=MONTHLY;INTERVAL=3';
+    case 'yearly':
+      return 'FREQ=YEARLY';
+  }
+}
+
+export function exportSubscriptionsIcs(subscriptions: Subscription[], t: Translations): void {
+  const active = subscriptions.filter((s) => s.status === 'active');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Suba//Subscription Manager//EN',
+    'CALSCALE:GREGORIAN',
+    'X-WR-CALNAME:Suba Subscriptions',
+  ];
+
+  for (const sub of active) {
+    const dt = sub.nextBillingDate.replace(/-/g, '');
+    const share = effectivePrice(sub);
+    const summary = `${sub.name} — ${share.toFixed(2)} ${sub.currency}`;
+    const descParts = [t.categories[sub.category]];
+    if (sub.isTrial) descParts.push('Trial');
+    if (sub.paymentMethod) descParts.push(sub.paymentMethod);
+    if (sub.note) descParts.push(sub.note);
+
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${sub.id}@suba.app`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${dt}`,
+      `RRULE:${rruleForCycle(sub.cycle)}`,
+      `SUMMARY:${escapeIcs(summary)}`,
+      `DESCRIPTION:${escapeIcs(descParts.join(' • '))}`,
+      'END:VEVENT',
+    );
+  }
+
+  lines.push('END:VCALENDAR');
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `suba-renewals-${new Date().toISOString().slice(0, 10)}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

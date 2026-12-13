@@ -5,6 +5,7 @@ import type {
   Category,
   Currency,
   ExchangeRates,
+  PriceHistoryEntry,
   Subscription,
   SubscriptionStatus,
 } from '../types';
@@ -62,6 +63,9 @@ interface EncryptedSubscriptionFields {
   isTrial?: boolean;
   splitCount?: number;
   paymentMethod?: string;
+  cancelUrl?: string;
+  tags?: string[];
+  priceHistory?: PriceHistoryEntry[];
   note?: string;
 }
 
@@ -141,11 +145,15 @@ async function subscriptionToRow(
     isTrial: sub.isTrial,
     splitCount: sub.splitCount,
     paymentMethod: sub.paymentMethod,
+    cancelUrl: sub.cancelUrl,
+    tags: sub.tags,
+    priceHistory: sub.priceHistory,
     note: sub.note,
   };
   const encryptedPayload = await encryptPayload(fields, key);
 
   // Plaintext columns are scrubbed to neutral placeholders so Supabase stores only ciphertext.
+  // Status stays in the check-constrained set ('active' | 'paused'); real status lives inside encrypted_payload.
   return {
     id: sub.id,
     user_id: userId,

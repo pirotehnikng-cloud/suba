@@ -1,7 +1,7 @@
 {
   "name": "suba",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Suba — lightweight cross-platform subscription manager (Rust/Tauri, RU/EN, Supabase)",
   "author": "Suba",
   "type": "module",
@@ -17,6 +17,7 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-window-state": "^2.5.1",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

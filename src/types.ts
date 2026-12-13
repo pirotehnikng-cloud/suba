@@ -6,7 +6,7 @@ export type Theme = 'light' | 'dark';
 
 export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
-export type SubscriptionStatus = 'active' | 'paused';
+export type SubscriptionStatus = 'active' | 'paused' | 'archived';
 
 export type Category =
   | 'streaming'
@@ -19,6 +19,12 @@ export type Category =
   | 'health'
   | 'education'
   | 'other';
+
+export interface PriceHistoryEntry {
+  price: number;
+  currency: Currency;
+  changedAt: string; // ISO string
+}
 
 export interface Subscription {
   id: string;
@@ -34,6 +40,9 @@ export interface Subscription {
   isTrial?: boolean;
   splitCount?: number; // 1 = solo, 2+ = shared/family split
   paymentMethod?: string;
+  cancelUrl?: string;
+  tags?: string[];
+  priceHistory?: PriceHistoryEntry[];
   note?: string;
   createdAt: string;
   updatedAt: string;
@@ -55,6 +64,8 @@ export interface AppSettings {
   rates: ExchangeRates;
   monthlyBudget?: number;
   notificationsEnabled?: boolean;
+  privacyMode?: boolean;
+  pinHash?: string; // SHA-256 hex digest (optional app lock)
 }
 
 export interface AppDataBackup {

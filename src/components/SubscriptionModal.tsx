@@ -49,6 +49,8 @@ export function SubscriptionModal({
   const [isTrial, setIsTrial] = useState(false);
   const [splitCount, setSplitCount] = useState('1');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [cancelUrl, setCancelUrl] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState('#0F2A22');
 
@@ -65,6 +67,8 @@ export function SubscriptionModal({
       setIsTrial(Boolean(initial.isTrial));
       setSplitCount(String(initial.splitCount && initial.splitCount > 1 ? initial.splitCount : 1));
       setPaymentMethod(initial.paymentMethod ?? '');
+      setCancelUrl(initial.cancelUrl ?? '');
+      setTagsInput((initial.tags ?? []).join(', '));
       setNote(initial.note ?? '');
       setColor(initial.color);
     } else {
@@ -78,6 +82,8 @@ export function SubscriptionModal({
       setIsTrial(false);
       setSplitCount('1');
       setPaymentMethod('');
+      setCancelUrl('');
+      setTagsInput('');
       setNote('');
       setColor('#0F2A22');
     }
@@ -89,6 +95,23 @@ export function SubscriptionModal({
     e.preventDefault();
     const numericPrice = parseFloat(price.replace(',', '.'));
     if (!name.trim() || Number.isNaN(numericPrice) || numericPrice <= 0) return;
+
+    const tags = tagsInput
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    let priceHistory = initial?.priceHistory;
+    if (initial && (initial.price !== numericPrice || initial.currency !== currency)) {
+      priceHistory = [
+        ...(initial.priceHistory ?? []),
+        {
+          price: initial.price,
+          currency: initial.currency,
+          changedAt: new Date().toISOString(),
+        },
+      ].slice(-10);
+    }
 
     onSave(
       {
@@ -104,6 +127,9 @@ export function SubscriptionModal({
         isTrial: isTrial || undefined,
         splitCount: Math.max(1, parseInt(splitCount, 10) || 1),
         paymentMethod: paymentMethod.trim() || undefined,
+        cancelUrl: cancelUrl.trim() || undefined,
+        tags: tags.length > 0 ? tags : undefined,
+        priceHistory,
         note: note.trim() || undefined,
       },
       initial?.id,
@@ -323,16 +349,62 @@ export function SubscriptionModal({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.paymentMethodLabel}</label>
+              <input
+                type="text"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                placeholder={t.paymentMethodPlaceholder}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">
+                {t.daysBefore === 'дн.' ? 'Теги (через запятую)' : 'Tags (comma-separated)'}
+              </label>
+              <input
+                type="text"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                placeholder={t.daysBefore === 'дн.' ? 'Работа, Семья...' : 'Work, Family...'}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="mb-1.5 block text-sm font-medium">{t.paymentMethodLabel}</label>
+            <label className="mb-1.5 block text-sm font-medium">
+              {t.daysBefore === 'дн.' ? 'Ссылка на управление / отмену' : 'Cancel / manage URL'}
+            </label>
             <input
-              type="text"
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              placeholder={t.paymentMethodPlaceholder}
+              type="url"
+              value={cancelUrl}
+              onChange={(e) => setCancelUrl(e.target.value)}
+              placeholder="https://..."
               className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
             />
           </div>
+
+          {initial?.priceHistory && initial.priceHistory.length > 0 && (
+            <div className="rounded-xl border border-cream-200 bg-cream-100/70 p-3 text-xs dark:border-pine-700 dark:bg-pine-950/60">
+              <div className="mb-1 font-semibold">
+                {t.daysBefore === 'дн.' ? 'История изменения цен' : 'Price history'}
+              </div>
+              <div className="space-y-0.5 text-pine-700 dark:text-cream-300/80">
+                {initial.priceHistory
+                  .slice()
+                  .reverse()
+                  .map((entry, idx) => (
+                    <div key={`${entry.changedAt}-${idx}`}>
+                      {entry.price} {entry.currency} — {entry.changedAt.slice(0, 10)}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="mb-1.5 block text-sm font-medium">{t.noteLabel}</label>

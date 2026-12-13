@@ -22,6 +22,8 @@ export function getDefaultSettings(): AppSettings {
     rates: { ...DEFAULT_RATES },
     monthlyBudget: undefined,
     notificationsEnabled: true,
+    privacyMode: false,
+    pinHash: undefined,
   };
 }
 
@@ -71,6 +73,8 @@ export const localStore = {
           typeof parsed.notificationsEnabled === 'boolean'
             ? parsed.notificationsEnabled
             : true,
+        privacyMode: Boolean(parsed.privacyMode),
+        pinHash: typeof parsed.pinHash === 'string' && parsed.pinHash ? parsed.pinHash : undefined,
       };
     } catch {
       return fallback;

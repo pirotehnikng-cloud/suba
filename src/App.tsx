@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
+  Archive,
+  ArchiveRestore,
   BarChart3,
   CalendarDays,
   CheckCircle2,
   Cloud,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Info,
   List,
   Moon,
@@ -27,9 +34,9 @@ import {
   toYearlyAmount,
 } from './lib/currency';
 import { advanceDate, daysUntil, formatShortDate } from './lib/dates';
-import { exportSubscriptionsCsv } from './lib/export';
+import { exportSubscriptionsCsv, exportSubscriptionsIcs } from './lib/export';
 import { translations } from './lib/i18n';
-import { checkAndNotifyUpcoming } from './lib/notifications';
+import { checkAndNotifyUpcoming, isTauriEnv } from './lib/notifications';
 import { createDemoSubscriptions } from './lib/presets';
 import { localStore } from './lib/storage';
 import {
@@ -43,13 +50,14 @@ import {
 import { AboutModal } from './components/AboutModal';
 import { AnalyticsView } from './components/AnalyticsView';
 import { CalendarView } from './components/CalendarView';
+import { PinLockScreen } from './components/PinLockScreen';
 import { ServiceIcon } from './components/ServiceIcon';
 import { SettingsModal } from './components/SettingsModal';
 import { SubaLogo } from './components/SubaLogo';
 import { SubscriptionModal } from './components/SubscriptionModal';
 
 type ViewMode = 'list' | 'calendar' | 'analytics';
-type StatusFilter = 'all' | 'active' | 'paused';
+type StatusFilter = 'all' | 'active' | 'paused' | 'archived';
 type SortMode = 'date' | 'price' | 'name';
 
 export default function App() {
@@ -73,8 +81,15 @@ export default function App() {
   const [userId, setUserId] = useState<string | null>(null);
   const [encryptionUnlocked, setEncryptionUnlocked] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [pinUnlocked, setPinUnlocked] = useState(() => !localStore.loadSettings().pinHash);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastFocusSyncRef = useRef(0);
 
   const t = translations[settings.language];
+  const isRu = settings.language === 'ru';
+  const money = (amount: number, currency: Currency = settings.baseCurrency) =>
+    settings.privacyMode ? '••••' : formatMoney(amount, currency, settings.language);
 
   const runSync = async () => {
     setSyncing(true);
@@ -91,6 +106,8 @@ export default function App() {
       setUserEmail(result.user.email ?? null);
       setUserId(result.user.id);
       setEncryptionUnlocked(true);
+      setLastSyncedAt(new Date().toISOString());
+      lastFocusSyncRef.current = Date.now();
     } finally {
       setSyncing(false);
     }
@@ -135,7 +152,48 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'dark');
     root.lang = settings.language;
+    // Sync native Windows title bar theme inside Tauri v2.
+    if (isTauriEnv()) {
+      void getCurrentWindow()
+        .setTheme(settings.theme === 'dark' ? 'dark' : 'light')
+        .catch(() => {});
+    }
   }, [settings]);
+
+  // Keyboard shortcuts: Ctrl+N (add), Ctrl+F (search), Esc (close modals)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalOpen(false);
+        setSettingsOpen(false);
+        setAboutOpen(false);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setEditing(null);
+        setModalOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setView('list');
+        window.setTimeout(() => searchInputRef.current?.focus(), 20);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Auto-sync when window regains focus (throttled to 2 min)
+  useEffect(() => {
+    if (!encryptionUnlocked) return;
+    const onFocus = () => {
+      if (Date.now() - lastFocusSyncRef.current < 120_000) return;
+      void runSync().catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [encryptionUnlocked]);
 
   useEffect(() => {
     if (!toast) return;
@@ -212,6 +270,36 @@ export default function App() {
     if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
   };
 
+  const handleToggleArchive = (id: string) => {
+    let updatedItem: Subscription | null = null;
+    setSubscriptions((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        updatedItem = {
+          ...item,
+          status: item.status === 'archived' ? 'active' : 'archived',
+          updatedAt: new Date().toISOString(),
+        };
+        return updatedItem;
+      }),
+    );
+    if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
+  };
+
+  const handleDuplicate = (sub: Subscription) => {
+    const now = new Date().toISOString();
+    const copy: Subscription = {
+      ...sub,
+      id: crypto.randomUUID(),
+      name: `${sub.name} (${isRu ? 'копия' : 'copy'})`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setSubscriptions((prev) => [copy, ...prev]);
+    if (userEmail) void pushSingleSubscription(copy).catch(() => {});
+    showToast(isRu ? 'Подписка продублирована' : 'Subscription duplicated');
+  };
+
   const handleDelete = (sub: Subscription) => {
     if (!window.confirm(t.deleteConfirm(sub.name))) return;
     setSubscriptions((prev) => prev.filter((item) => item.id !== sub.id));
@@ -282,7 +370,11 @@ export default function App() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = subscriptions.filter((sub) => {
-      if (statusFilter !== 'all' && sub.status !== statusFilter) return false;
+      if (statusFilter === 'all') {
+        if (sub.status === 'archived') return false;
+      } else if (sub.status !== statusFilter) {
+        return false;
+      }
       if (categoryFilter !== 'all' && sub.category !== categoryFilter) return false;
       if (dueSoonOnly) {
         if (sub.status !== 'active') return false;
@@ -293,7 +385,8 @@ export default function App() {
         q &&
         !sub.name.toLowerCase().includes(q) &&
         !(sub.note ?? '').toLowerCase().includes(q) &&
-        !(sub.paymentMethod ?? '').toLowerCase().includes(q)
+        !(sub.paymentMethod ?? '').toLowerCase().includes(q) &&
+        !(sub.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
       ) {
         return false;
       }
@@ -382,9 +475,19 @@ export default function App() {
     );
   };
 
+  if (settings.pinHash && !pinUnlocked) {
+    return (
+      <PinLockScreen
+        pinHash={settings.pinHash}
+        language={settings.language}
+        onUnlock={() => setPinUnlocked(true)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-cream-100 text-pine-950 dark:bg-pine-950 dark:text-cream-100">
-      <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+      <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         {/* Header */}
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -460,6 +563,21 @@ export default function App() {
               {settings.language === 'ru' ? 'EN' : 'RU'}
             </button>
 
+            {/* Privacy eye toggle */}
+            <button
+              type="button"
+              onClick={() => updateSettings({ privacyMode: !settings.privacyMode })}
+              aria-label={isRu ? 'Скрыть суммы' : 'Toggle privacy'}
+              title={isRu ? 'Скрыть / показать суммы' : 'Hide / show amounts'}
+              className="rounded-xl border border-cream-300 bg-white p-2 transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              {settings.privacyMode ? (
+                <EyeOff className="h-4 w-4 text-terracotta-500" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+
             {/* Theme toggle */}
             <button
               type="button"
@@ -521,7 +639,7 @@ export default function App() {
           >
             <div className="text-xs font-medium text-cream-300/80">{t.monthlySpend}</div>
             <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
-              {formatMoney(metrics.monthly, settings.baseCurrency, settings.language)}
+              {money(metrics.monthly)}
             </div>
             {settings.monthlyBudget && settings.monthlyBudget > 0 && (
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-cream-100/20">
@@ -546,7 +664,7 @@ export default function App() {
               {t.yearlySpend}
             </div>
             <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
-              {formatMoney(metrics.yearly, settings.baseCurrency, settings.language)}
+              {money(metrics.yearly)}
             </div>
           </button>
 
@@ -601,52 +719,64 @@ export default function App() {
           </button>
         </section>
 
-        {/* Controls bar */}
-        <section className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-1 rounded-2xl border border-cream-300 bg-white p-1 dark:border-pine-800 dark:bg-pine-900">
-            <button
-              type="button"
-              onClick={() => setView('list')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
-                view === 'list'
-                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
-                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
-              }`}
-            >
-              <List className="h-4 w-4" />
-              {t.listView}
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
-                view === 'calendar'
-                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
-                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
-              }`}
-            >
-              <CalendarDays className="h-4 w-4" />
-              {t.calendarView}
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('analytics')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
-                view === 'analytics'
-                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
-                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
-              }`}
-            >
-              <BarChart3 className="h-4 w-4" />
-              {settings.language === 'ru' ? 'Аналитика' : 'Analytics'}
-            </button>
+        {/* Controls bar — balanced two-row grid so filters never awkwardly wrap */}
+        <section className="mb-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 rounded-2xl border border-cream-300 bg-white p-1 dark:border-pine-800 dark:bg-pine-900">
+              <button
+                type="button"
+                onClick={() => setView('list')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  view === 'list'
+                    ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                    : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+                }`}
+              >
+                <List className="h-4 w-4" />
+                {t.listView}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('calendar')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  view === 'calendar'
+                    ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                    : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+                }`}
+              >
+                <CalendarDays className="h-4 w-4" />
+                {t.calendarView}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('analytics')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  view === 'analytics'
+                    ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                    : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+                }`}
+              >
+                <BarChart3 className="h-4 w-4" />
+                {isRu ? 'Аналитика' : 'Analytics'}
+              </button>
+            </div>
+            {dueSoonOnly && view === 'list' && (
+              <button
+                type="button"
+                onClick={() => setDueSoonOnly(false)}
+                className="rounded-full bg-terracotta-500/15 px-3 py-1 text-xs font-semibold text-terracotta-600 transition hover:bg-terracotta-500/25 dark:text-terracotta-400"
+              >
+                {isRu ? 'Фильтр: ближайшие 7 дней ×' : 'Filter: due in 7 days ×'}
+              </button>
+            )}
           </div>
 
           {view === 'list' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 sm:w-56 sm:flex-none">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <div className="relative sm:col-span-5">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pine-600/60 dark:text-cream-300/50" />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -658,17 +788,18 @@ export default function App() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900 sm:col-span-2"
               >
                 <option value="all">{t.all}</option>
                 <option value="active">{t.active}</option>
                 <option value="paused">{t.paused}</option>
+                <option value="archived">{isRu ? 'Архив' : 'Archived'}</option>
               </select>
 
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as 'all' | Category)}
-                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900 sm:col-span-3"
               >
                 <option value="all">{t.allCategories}</option>
                 {Object.entries(t.categories).map(([key, label]) => (
@@ -682,7 +813,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
                 aria-label={t.sortBy}
-                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900 sm:col-span-2"
               >
                 <option value="date">{t.sortDate}</option>
                 <option value="price">{t.sortPrice}</option>
@@ -700,6 +831,7 @@ export default function App() {
             rates={settings.rates}
             language={settings.language}
             monthlyBudget={settings.monthlyBudget}
+            privacyMode={settings.privacyMode}
             t={t}
             onSelectSubscription={(sub) => {
               setEditing(sub);
@@ -793,6 +925,14 @@ export default function App() {
                             <span>{sub.paymentMethod}</span>
                           </>
                         )}
+                        {sub.tags?.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-cream-200/80 px-1.5 py-0.5 text-[10px] font-medium text-pine-800 dark:bg-pine-800 dark:text-cream-300"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -800,19 +940,40 @@ export default function App() {
                   <div className="flex items-center justify-between gap-4 sm:justify-end">
                     <div className="text-left sm:text-right">
                       <div className="text-[15px] font-bold">
-                        {formatMoney(share, sub.currency, settings.language)}{' '}
+                        {money(share, sub.currency)}{' '}
                         <span className="text-xs font-normal text-pine-600 dark:text-cream-300/60">
                           {cycleSuffix(sub.cycle)}
                         </span>
                       </div>
                       {sub.currency !== settings.baseCurrency && (
                         <div className="text-xs text-pine-600 dark:text-cream-300/70">
-                          ≈ {formatMoney(converted, settings.baseCurrency, settings.language)}
+                          ≈ {money(converted)}
+                        </div>
+                      )}
+                      {sub.priceHistory && sub.priceHistory.length > 0 && !settings.privacyMode && (
+                        <div className="text-[10px] text-pine-600/80 dark:text-cream-300/60">
+                          {isRu ? 'было' : 'was'}{' '}
+                          {formatMoney(
+                            sub.priceHistory[sub.priceHistory.length - 1].price,
+                            sub.priceHistory[sub.priceHistory.length - 1].currency,
+                            settings.language,
+                          )}
                         </div>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
+                      {sub.cancelUrl && (
+                        <a
+                          href={sub.cancelUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={isRu ? 'Управление / отмена' : 'Manage / cancel'}
+                          className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      )}
                       {isOverdue && (
                         <button
                           type="button"
@@ -825,14 +986,44 @@ export default function App() {
                       )}
                       <button
                         type="button"
-                        onClick={() => handleTogglePause(sub.id)}
-                        title={sub.status === 'active' ? t.pause : t.resume}
+                        onClick={() => handleDuplicate(sub)}
+                        title={isRu ? 'Дублировать' : 'Duplicate'}
                         className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
                       >
-                        {sub.status === 'active' ? (
-                          <Pause className="h-4 w-4" />
+                        <Copy className="h-4 w-4" />
+                      </button>
+                      {sub.status !== 'archived' && (
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePause(sub.id)}
+                          title={sub.status === 'active' ? t.pause : t.resume}
+                          className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+                        >
+                          {sub.status === 'active' ? (
+                            <Pause className="h-4 w-4" />
+                          ) : (
+                            <Play className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleArchive(sub.id)}
+                        title={
+                          sub.status === 'archived'
+                            ? isRu
+                              ? 'Вернуть из архива'
+                              : 'Restore from archive'
+                            : isRu
+                              ? 'В архив (отменено)'
+                              : 'Archive (cancelled)'
+                        }
+                        className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+                      >
+                        {sub.status === 'archived' ? (
+                          <ArchiveRestore className="h-4 w-4" />
                         ) : (
-                          <Play className="h-4 w-4" />
+                          <Archive className="h-4 w-4" />
                         )}
                       </button>
                       <button
@@ -880,11 +1071,13 @@ export default function App() {
         userId={userId}
         encryptionUnlocked={encryptionUnlocked}
         syncing={syncing}
+        lastSyncedAt={lastSyncedAt}
         t={t}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onExport={handleExport}
         onExportCsv={() => exportSubscriptionsCsv(subscriptions, settings, t)}
+        onExportIcs={() => exportSubscriptionsIcs(subscriptions, t)}
         onImport={handleImport}
         onClearAll={handleClearAll}
         onSyncNow={runSync}

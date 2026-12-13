@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Cloud, Download, FileSpreadsheet, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { Bell, CalendarPlus, Cloud, Download, FileSpreadsheet, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart';
 import type { AppSettings, Currency, Language, Theme } from '../types';
+import { hashPin } from '../lib/crypto';
 import { CURRENCIES, fetchLiveRates } from '../lib/currency';
 import type { Translations } from '../lib/i18n';
 import { isTauriEnv } from '../lib/notifications';
@@ -18,11 +19,13 @@ interface SettingsModalProps {
   userId: string | null;
   encryptionUnlocked: boolean;
   syncing: boolean;
+  lastSyncedAt: string | null;
   t: Translations;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onExport: () => void;
   onExportCsv: () => void;
+  onExportIcs: () => void;
   onImport: (file: File) => void;
   onClearAll: () => void;
   onSyncNow: () => Promise<void>;
@@ -36,11 +39,13 @@ export function SettingsModal({
   userId,
   encryptionUnlocked,
   syncing,
+  lastSyncedAt,
   t,
   onClose,
   onUpdateSettings,
   onExport,
   onExportCsv,
+  onExportIcs,
   onImport,
   onClearAll,
   onSyncNow,
@@ -59,6 +64,8 @@ export function SettingsModal({
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState(settings.monthlyBudget ? String(settings.monthlyBudget) : '');
+  const [newPin, setNewPin] = useState('');
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -369,6 +376,15 @@ export function SettingsModal({
               <div className="space-y-2.5 pt-1">
                 <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   {t.signedInAs(userEmail)}
+                  {lastSyncedAt && (
+                    <span className="ml-2 font-normal text-pine-600 dark:text-cream-300/70">
+                      • {isRu ? 'Обновлено' : 'Synced'}{' '}
+                      {new Date(lastSyncedAt).toLocaleTimeString(isRu ? 'ru-RU' : 'en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  )}
                 </div>
 
                 {!encryptionUnlocked ? (
@@ -619,6 +635,15 @@ export function SettingsModal({
 
               <button
                 type="button"
+                onClick={onExportIcs}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-sm font-medium transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-800"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                {isRu ? 'Календарь .ics' : 'Calendar .ics'}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => fileRef.current?.click()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-sm font-medium transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-800"
               >
@@ -646,6 +671,56 @@ export function SettingsModal({
                 {t.clearAll}
               </button>
             </div>
+          </section>
+
+          {/* Optional PIN Lock */}
+          <section className="space-y-2.5 border-t border-cream-200 pt-5 dark:border-pine-800">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-pine-600 dark:text-cream-300/70">
+              {isRu ? 'Блокировка PIN-кодом' : 'App PIN lock'}
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                placeholder={isRu ? '4–6 цифр' : '4–6 digits'}
+                className="w-32 rounded-xl border border-cream-300 bg-white px-3 py-2 text-center font-mono text-sm tracking-widest dark:border-pine-700 dark:bg-pine-950"
+              />
+              <button
+                type="button"
+                disabled={newPin.length < 4}
+                onClick={async () => {
+                  const hashed = await hashPin(newPin);
+                  onUpdateSettings({ pinHash: hashed });
+                  setNewPin('');
+                  setPinMsg(isRu ? 'PIN-код включён' : 'PIN lock enabled');
+                }}
+                className="rounded-xl bg-pine-900 px-3.5 py-2 text-xs font-semibold text-cream-100 disabled:opacity-50 dark:bg-cream-200 dark:text-pine-950"
+              >
+                {settings.pinHash
+                  ? isRu
+                    ? 'Сменить PIN'
+                    : 'Change PIN'
+                  : isRu
+                    ? 'Установить PIN'
+                    : 'Set PIN'}
+              </button>
+              {settings.pinHash && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings({ pinHash: undefined });
+                    setPinMsg(isRu ? 'PIN-код отключён' : 'PIN lock disabled');
+                  }}
+                  className="rounded-xl border border-cream-300 px-3 py-2 text-xs font-medium dark:border-pine-700"
+                >
+                  {isRu ? 'Убрать' : 'Remove'}
+                </button>
+              )}
+            </div>
+            {pinMsg && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{pinMsg}</p>}
           </section>
         </div>
       </div>
