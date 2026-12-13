@@ -1,6 +1,6 @@
 [package]
 name = "suba"
-version = "0.3.1"
+version = "0.3.2"
 description = "Suba — calm, cross-platform subscription manager"
 authors = ["Suba"]
 edition = "2021"

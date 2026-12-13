@@ -33,9 +33,25 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
   }
 }
 
-// Register service worker only in standard browsers, never inside Tauri WebView2.
+// Never run a service worker inside Tauri WebView2. Also actively unregister any stale SW
+// left over from older versions (v0.2.0 / v0.3.0) so http://tauri.localhost never serves blank cache.
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-if (!isTauri && 'serviceWorker' in navigator && import.meta.env.PROD) {
+if (isTauri) {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((reg) => {
+        void reg.unregister();
+      });
+    }).catch(() => {});
+  }
+  if ('caches' in window) {
+    caches.keys().then((keys) => {
+      keys.forEach((k) => {
+        void caches.delete(k);
+      });
+    }).catch(() => {});
+  }
+} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // ignore SW registration failure

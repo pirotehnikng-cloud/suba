@@ -48,6 +48,8 @@ export function SettingsModal({
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [awaitingOtp, setAwaitingOtp] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -84,9 +86,18 @@ export function SettingsModal({
           await unlockEncryptionKey(password, data.user.id);
           await onAuthChanged();
           setPassword('');
+          setAwaitingOtp(false);
+          setOtpCode('');
           setSyncMsg({ kind: 'ok', text: t.authSignedIn });
         } else {
-          setSyncMsg({ kind: 'ok', text: t.authCheckEmail });
+          setAwaitingOtp(true);
+          setOtpCode('');
+          setSyncMsg({
+            kind: 'ok',
+            text: isRu
+              ? 'Код подтверждения отправлен на почту. Введи его ниже.'
+              : 'Confirmation code sent to your email. Enter it below.',
+          });
         }
       } else {
         const { data, error } = await client.auth.signInWithPassword({
@@ -127,6 +138,58 @@ export function SettingsModal({
           ? 'Неверный пароль для расшифровки данных'
           : `Could not decrypt data: ${message}`,
       });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    const token = otpCode.replace(/\D/g, '').trim();
+    if (!email.trim() || token.length < 6) return;
+    const client = getSupabaseClient();
+    setAuthBusy(true);
+    setSyncMsg(null);
+    try {
+      const { data, error } = await client.auth.verifyOtp({
+        email: email.trim(),
+        token,
+        type: 'signup',
+      });
+      if (error) throw error;
+      if (data.user && password) {
+        await unlockEncryptionKey(password, data.user.id);
+      }
+      await onAuthChanged();
+      setPassword('');
+      setOtpCode('');
+      setAwaitingOtp(false);
+      setSyncMsg({ kind: 'ok', text: t.authSignedIn });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSyncMsg({ kind: 'err', text: t.syncFailed(message) });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!email.trim()) return;
+    const client = getSupabaseClient();
+    setAuthBusy(true);
+    setSyncMsg(null);
+    try {
+      const { error } = await client.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+      });
+      if (error) throw error;
+      setSyncMsg({
+        kind: 'ok',
+        text: isRu ? 'Код отправлен повторно.' : 'Code resent.',
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSyncMsg({ kind: 'err', text: t.syncFailed(message) });
     } finally {
       setAuthBusy(false);
     }
@@ -288,6 +351,57 @@ export function SettingsModal({
                   >
                     <LogOut className="h-3.5 w-3.5" />
                     {t.signOut}
+                  </button>
+                </div>
+              </div>
+            ) : awaitingOtp ? (
+              <div className="space-y-2.5 pt-1">
+                <p className="text-xs text-pine-700 dark:text-cream-300/80">
+                  {isRu
+                    ? `Введи 6-значный код из письма, отправленного на ${email}`
+                    : `Enter the 6-digit code sent to ${email}`}
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleVerifyOtp();
+                    }}
+                    placeholder="000000"
+                    className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-center font-mono text-sm tracking-[0.25em] dark:border-pine-700 dark:bg-pine-900"
+                  />
+                  <button
+                    type="button"
+                    disabled={authBusy || otpCode.length < 6}
+                    onClick={() => void handleVerifyOtp()}
+                    className="rounded-xl bg-terracotta-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
+                  >
+                    {isRu ? 'Подтвердить' : 'Verify'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleResendOtp()}
+                    className="font-medium text-pine-700 hover:underline dark:text-cream-300"
+                  >
+                    {isRu ? 'Отправить код ещё раз' : 'Resend code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAwaitingOtp(false);
+                      setOtpCode('');
+                      setSyncMsg(null);
+                    }}
+                    className="text-pine-600 hover:underline dark:text-cream-300/70"
+                  >
+                    {isRu ? 'Назад' : 'Back'}
                   </button>
                 </div>
               </div>

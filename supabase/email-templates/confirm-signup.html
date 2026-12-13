@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Suba — Confirmation code</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#102A21;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF7F2;padding:36px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:480px;background-color:#FFFFFF;border-radius:24px;border:1px solid #E8DCCD;overflow:hidden;">
+            <!-- Header -->
+            <tr>
+              <td style="background-color:#102A21;padding:28px 32px;text-align:center;">
+                <div style="display:inline-block;width:44px;height:44px;line-height:44px;border-radius:12px;background-color:rgba(245,239,232,0.08);margin-bottom:10px;">
+                  <span style="font-size:24px;font-weight:700;color:#DE6E46;">S</span>
+                </div>
+                <div style="font-size:22px;font-weight:700;letter-spacing:-0.02em;color:#F5EFE8;">Suba</div>
+                <div style="font-size:12px;color:#C9D6D0;margin-top:4px;">Спокойный учёт подписок • Calm subscription tracking</div>
+              </td>
+            </tr>
+
+            <!-- Body -->
+            <tr>
+              <td style="padding:32px;">
+                <h1 style="margin:0 0 10px 0;font-size:20px;font-weight:700;color:#102A21;text-align:center;">
+                  Код подтверждения
+                </h1>
+                <p style="margin:0 0 24px 0;font-size:14px;line-height:1.55;color:#355247;text-align:center;">
+                  Введи этот 6-значный код в приложении <strong>Suba</strong>, чтобы подтвердить почту и включить зашифрованную синхронизацию (AES-256).
+                </p>
+
+                <!-- OTP Code Box -->
+                <div style="background-color:#F5EFE8;border:1.5px solid #DE6E46;border-radius:16px;padding:18px 24px;text-align:center;margin:0 0 24px 0;">
+                  <span style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#102A21;">
+                    {{ .Token }}
+                  </span>
+                </div>
+
+                <hr style="border:none;border-top:1px solid #EFE6DA;margin:20px 0;" />
+
+                <p style="margin:0;font-size:13px;line-height:1.55;color:#556B62;text-align:center;">
+                  Enter this 6-digit code in the <strong>Suba</strong> app to verify your email and enable encrypted cloud sync.
+                </p>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td style="background-color:#FAF7F2;padding:16px 32px;text-align:center;border-top:1px solid #EFE6DA;">
+                <p style="margin:0;font-size:11px;color:#788B83;">
+                  Если ты не регистрировался в Suba, просто проигнорируй это письмо.<br />
+                  If you didn't request this code, you can safely ignore this email.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
