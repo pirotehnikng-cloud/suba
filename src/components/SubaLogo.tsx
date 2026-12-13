@@ -11,10 +11,10 @@ export function SubaLogo({ className = 'h-9 w-9' }: SubaLogoProps) {
       role="img"
       aria-label="Suba"
     >
-      <rect width="512" height="512" rx="116" fill="#0F2A22" />
-      <g fill="none" strokeWidth="36" strokeLinecap="round">
-        <path d="M 302 152 A 92 92 0 1 0 256 266" stroke="#E06D44" />
-        <path d="M 210 360 A 92 92 0 1 0 256 246" stroke="#F5EDE4" />
+      <rect width="512" height="512" rx="116" fill="#102A21" />
+      <g fill="none" strokeWidth="34" strokeLinecap="round">
+        <path d="M 338.4 150.2 A 102 102 0 1 0 258 315" stroke="#DE6E46" />
+        <path d="M 177.6 363.8 A 102 102 0 1 0 258 199" stroke="#F5EFE8" />
       </g>
     </svg>
   );
