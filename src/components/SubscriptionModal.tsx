@@ -1,0 +1,325 @@
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import type { BillingCycle, Category, Currency, Subscription } from '../types';
+import { CURRENCIES } from '../lib/currency';
+import { todayISO } from '../lib/dates';
+import type { Translations } from '../lib/i18n';
+import { COLOR_SWATCHES, SERVICE_PRESETS } from '../lib/presets';
+
+interface SubscriptionModalProps {
+  open: boolean;
+  initial?: Subscription | null;
+  defaultCurrency: Currency;
+  t: Translations;
+  onClose: () => void;
+  onSave: (data: Omit<Subscription, 'id' | 'createdAt' | 'updatedAt'>, existingId?: string) => void;
+}
+
+const CATEGORIES: Category[] = [
+  'streaming',
+  'music',
+  'cloud',
+  'productivity',
+  'ai',
+  'gaming',
+  'utilities',
+  'health',
+  'education',
+  'other',
+];
+
+const CYCLES: BillingCycle[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
+
+export function SubscriptionModal({
+  open,
+  initial,
+  defaultCurrency,
+  t,
+  onClose,
+  onSave,
+}: SubscriptionModalProps) {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [currency, setCurrency] = useState<Currency>(defaultCurrency);
+  const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [nextBillingDate, setNextBillingDate] = useState(todayISO());
+  const [category, setCategory] = useState<Category>('other');
+  const [reminderDays, setReminderDays] = useState('3');
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [note, setNote] = useState('');
+  const [color, setColor] = useState('#0F2A22');
+
+  useEffect(() => {
+    if (!open) return;
+    if (initial) {
+      setName(initial.name);
+      setPrice(String(initial.price));
+      setCurrency(initial.currency);
+      setCycle(initial.cycle);
+      setNextBillingDate(initial.nextBillingDate);
+      setCategory(initial.category);
+      setReminderDays(String(initial.reminderDays));
+      setPaymentMethod(initial.paymentMethod ?? '');
+      setNote(initial.note ?? '');
+      setColor(initial.color);
+    } else {
+      setName('');
+      setPrice('');
+      setCurrency(defaultCurrency);
+      setCycle('monthly');
+      setNextBillingDate(todayISO());
+      setCategory('streaming');
+      setReminderDays('3');
+      setPaymentMethod('');
+      setNote('');
+      setColor('#0F2A22');
+    }
+  }, [open, initial, defaultCurrency]);
+
+  if (!open) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericPrice = parseFloat(price.replace(',', '.'));
+    if (!name.trim() || Number.isNaN(numericPrice) || numericPrice <= 0) return;
+
+    onSave(
+      {
+        name: name.trim(),
+        price: numericPrice,
+        currency,
+        cycle,
+        nextBillingDate,
+        category,
+        status: initial?.status ?? 'active',
+        color,
+        reminderDays: Math.max(0, parseInt(reminderDays, 10) || 0),
+        paymentMethod: paymentMethod.trim() || undefined,
+        note: note.trim() || undefined,
+      },
+      initial?.id,
+    );
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-pine-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-cream-300 bg-cream-50 p-6 shadow-2xl dark:border-pine-800 dark:bg-pine-900 sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-pine-950 dark:text-cream-100">
+            {initial ? t.editSubscription : t.addSubscription}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.close}
+            className="rounded-xl p-2 text-pine-700 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {!initial && (
+          <div className="mb-5">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-pine-600 dark:text-cream-300/70">
+              {t.quickPresets}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {SERVICE_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    setName(preset.name);
+                    setCategory(preset.category);
+                    setColor(preset.color);
+                    setCurrency(preset.defaultCurrency);
+                    setPrice(String(preset.defaultPrice));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-2.5 py-1 text-xs font-medium text-pine-900 transition hover:border-terracotta-500 dark:border-pine-700 dark:bg-pine-800 dark:text-cream-100 dark:hover:border-terracotta-400"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: preset.color }}
+                  />
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">{t.nameLabel}</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t.namePlaceholder}
+              className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-500/20 dark:border-pine-700 dark:bg-pine-950"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.priceLabel}</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="9.99"
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-500/20 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.currencyLabel}</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as Currency)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.cycleLabel}</label>
+              <select
+                value={cycle}
+                onChange={(e) => setCycle(e.target.value as BillingCycle)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              >
+                {CYCLES.map((c) => (
+                  <option key={c} value={c}>
+                    {t.cycles[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.nextBillingLabel}</label>
+              <input
+                type="date"
+                required
+                value={nextBillingDate}
+                onChange={(e) => setNextBillingDate(e.target.value)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.categoryLabel}</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as Category)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              >
+                {CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {t.categories[cat]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">{t.reminderLabel}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={reminderDays}
+                  onChange={(e) => setReminderDays(e.target.value)}
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+                />
+                <span className="shrink-0 text-sm text-pine-600 dark:text-cream-300/70">
+                  {t.daysBefore}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">{t.colorLabel}</label>
+            <div className="flex flex-wrap gap-2">
+              {COLOR_SWATCHES.map((swatch) => (
+                <button
+                  key={swatch}
+                  type="button"
+                  onClick={() => setColor(swatch)}
+                  className={`h-7 w-7 rounded-full transition ${
+                    color === swatch
+                      ? 'scale-110 ring-2 ring-terracotta-500 ring-offset-2 dark:ring-offset-pine-900'
+                      : 'hover:scale-105'
+                  }`}
+                  style={{ backgroundColor: swatch }}
+                  aria-label={swatch}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">{t.paymentMethodLabel}</label>
+            <input
+              type="text"
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              placeholder={t.paymentMethodPlaceholder}
+              className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">{t.noteLabel}</label>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t.notePlaceholder}
+              className="w-full resize-none rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-cream-300 px-4 py-2.5 text-sm font-medium text-pine-800 transition hover:bg-cream-200 dark:border-pine-700 dark:text-cream-200 dark:hover:bg-pine-800"
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-terracotta-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-terracotta-600"
+            >
+              {t.save}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

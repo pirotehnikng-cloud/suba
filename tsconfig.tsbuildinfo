@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/calendarview.tsx","./src/components/settingsmodal.tsx","./src/components/subalogo.tsx","./src/components/subscriptionmodal.tsx","./src/lib/currency.ts","./src/lib/dates.ts","./src/lib/i18n.ts","./src/lib/presets.ts","./src/lib/storage.ts"],"version":"5.9.3"}

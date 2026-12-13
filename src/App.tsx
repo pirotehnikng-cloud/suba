@@ -1,0 +1,680 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  List,
+  Moon,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import type { AppSettings, Category, Currency, Subscription } from './types';
+import {
+  convertCurrency,
+  CURRENCIES,
+  formatMoney,
+  toMonthlyAmount,
+  toYearlyAmount,
+} from './lib/currency';
+import { advanceDate, daysUntil, formatShortDate } from './lib/dates';
+import { translations } from './lib/i18n';
+import { createDemoSubscriptions } from './lib/presets';
+import { localStore } from './lib/storage';
+import { CalendarView } from './components/CalendarView';
+import { SettingsModal } from './components/SettingsModal';
+import { SubaLogo } from './components/SubaLogo';
+import { SubscriptionModal } from './components/SubscriptionModal';
+
+type ViewMode = 'list' | 'calendar';
+type StatusFilter = 'all' | 'active' | 'paused';
+type SortMode = 'date' | 'price' | 'name';
+
+export default function App() {
+  const [settings, setSettings] = useState<AppSettings>(() => localStore.loadSettings());
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>(() =>
+    localStore.loadSubscriptions(),
+  );
+  const [view, setView] = useState<ViewMode>('list');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | Category>('all');
+  const [sortBy, setSortBy] = useState<SortMode>('date');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Subscription | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const t = translations[settings.language];
+
+  useEffect(() => {
+    localStore.saveSubscriptions(subscriptions);
+  }, [subscriptions]);
+
+  useEffect(() => {
+    localStore.saveSettings(settings);
+    const root = document.documentElement;
+    root.classList.toggle('dark', settings.theme === 'dark');
+    root.lang = settings.language;
+  }, [settings]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 2800);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const showToast = (msg: string) => setToast(msg);
+
+  const updateSettings = (patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSaveSubscription = (
+    data: Omit<Subscription, 'id' | 'createdAt' | 'updatedAt'>,
+    existingId?: string,
+  ) => {
+    const now = new Date().toISOString();
+    if (existingId) {
+      setSubscriptions((prev) =>
+        prev.map((item) =>
+          item.id === existingId ? { ...item, ...data, updatedAt: now } : item,
+        ),
+      );
+    } else {
+      const next: Subscription = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setSubscriptions((prev) => [next, ...prev]);
+    }
+  };
+
+  const handleTogglePause = (id: string) => {
+    setSubscriptions((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: item.status === 'active' ? 'paused' : 'active',
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    );
+  };
+
+  const handleAdvanceCycle = (id: string) => {
+    setSubscriptions((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              nextBillingDate: advanceDate(item.nextBillingDate, item.cycle),
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    );
+  };
+
+  const handleDelete = (sub: Subscription) => {
+    if (!window.confirm(t.deleteConfirm(sub.name))) return;
+    setSubscriptions((prev) => prev.filter((item) => item.id !== sub.id));
+  };
+
+  const handleExport = () => {
+    const backup = localStore.exportBackup(subscriptions, settings);
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `suba-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = localStore.parseBackup(text);
+      setSubscriptions(parsed.subscriptions);
+      if (parsed.settings) {
+        setSettings((prev) => ({
+          ...prev,
+          ...parsed.settings,
+          rates: { ...prev.rates, ...(parsed.settings?.rates ?? {}) },
+        }));
+      }
+      showToast(t.importSuccess(parsed.subscriptions.length));
+    } catch {
+      showToast(t.importError);
+    }
+  };
+
+  const handleClearAll = () => {
+    if (!window.confirm(t.clearAllConfirm)) return;
+    setSubscriptions([]);
+  };
+
+  const metrics = useMemo(() => {
+    const active = subscriptions.filter((s) => s.status === 'active');
+    let monthly = 0;
+    let yearly = 0;
+    let dueSoon = 0;
+
+    for (const sub of active) {
+      monthly += convertCurrency(
+        toMonthlyAmount(sub.price, sub.cycle),
+        sub.currency,
+        settings.baseCurrency,
+        settings.rates,
+      );
+      yearly += convertCurrency(
+        toYearlyAmount(sub.price, sub.cycle),
+        sub.currency,
+        settings.baseCurrency,
+        settings.rates,
+      );
+      const d = daysUntil(sub.nextBillingDate);
+      if (d >= 0 && d <= 7) dueSoon += 1;
+    }
+
+    return { monthly, yearly, activeCount: active.length, dueSoon };
+  }, [subscriptions, settings.baseCurrency, settings.rates]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = subscriptions.filter((sub) => {
+      if (statusFilter !== 'all' && sub.status !== statusFilter) return false;
+      if (categoryFilter !== 'all' && sub.category !== categoryFilter) return false;
+      if (
+        q &&
+        !sub.name.toLowerCase().includes(q) &&
+        !(sub.note ?? '').toLowerCase().includes(q) &&
+        !(sub.paymentMethod ?? '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+      if (sortBy === 'date') return a.nextBillingDate.localeCompare(b.nextBillingDate);
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      const aMonthly = convertCurrency(
+        toMonthlyAmount(a.price, a.cycle),
+        a.currency,
+        settings.baseCurrency,
+        settings.rates,
+      );
+      const bMonthly = convertCurrency(
+        toMonthlyAmount(b.price, b.cycle),
+        b.currency,
+        settings.baseCurrency,
+        settings.rates,
+      );
+      return bMonthly - aMonthly;
+    });
+
+    return list;
+  }, [
+    subscriptions,
+    search,
+    statusFilter,
+    categoryFilter,
+    sortBy,
+    settings.baseCurrency,
+    settings.rates,
+  ]);
+
+  const cycleSuffix = (cycle: Subscription['cycle']) => {
+    if (cycle === 'weekly') return t.perWeek;
+    if (cycle === 'monthly') return t.perMonth;
+    if (cycle === 'quarterly') return t.perQuarter;
+    return t.perYear;
+  };
+
+  const renderDueBadge = (sub: Subscription) => {
+    if (sub.status === 'paused') {
+      return (
+        <span className="rounded-full bg-cream-200 px-2 py-0.5 text-xs font-medium text-pine-700 dark:bg-pine-800 dark:text-cream-300">
+          {t.paused}
+        </span>
+      );
+    }
+    const d = daysUntil(sub.nextBillingDate);
+    if (d < 0) {
+      return (
+        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300">
+          {t.overdueDays(Math.abs(d))}
+        </span>
+      );
+    }
+    if (d === 0) {
+      return (
+        <span className="rounded-full bg-terracotta-500/15 px-2 py-0.5 text-xs font-semibold text-terracotta-600 dark:text-terracotta-400">
+          {t.today}
+        </span>
+      );
+    }
+    if (d === 1) {
+      return (
+        <span className="rounded-full bg-terracotta-500/15 px-2 py-0.5 text-xs font-semibold text-terracotta-600 dark:text-terracotta-400">
+          {t.tomorrow}
+        </span>
+      );
+    }
+    const urgent = d <= 3;
+    return (
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+          urgent
+            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+            : 'bg-pine-50 text-pine-700 dark:bg-pine-800 dark:text-cream-300'
+        }`}
+      >
+        {t.inDays(d)}
+      </span>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-cream-100 text-pine-950 dark:bg-pine-950 dark:text-cream-100">
+      <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+        {/* Header */}
+        <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <SubaLogo className="h-10 w-10 shrink-0 shadow-sm" />
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight">{t.appName}</h1>
+                <span className="rounded-full border border-cream-300 bg-cream-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pine-700 dark:border-pine-700 dark:bg-pine-900 dark:text-cream-300">
+                  {t.localOnlyBadge}
+                </span>
+              </div>
+              <p className="text-xs text-pine-600 dark:text-cream-300/70">{t.tagline}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Base currency quick select */}
+            <select
+              value={settings.baseCurrency}
+              onChange={(e) => updateSettings({ baseCurrency: e.target.value as Currency })}
+              aria-label={t.baseCurrencyLabel}
+              className="rounded-xl border border-cream-300 bg-white px-2.5 py-2 text-xs font-semibold outline-none transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            {/* RU / EN switch */}
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ language: settings.language === 'ru' ? 'en' : 'ru' })
+              }
+              className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs font-semibold uppercase transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              {settings.language === 'ru' ? 'EN' : 'RU'}
+            </button>
+
+            {/* Theme toggle */}
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label={t.themeLabel}
+              className="rounded-xl border border-cream-300 bg-white p-2 transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-cream-200" />
+              ) : (
+                <Moon className="h-4 w-4 text-pine-800" />
+              )}
+            </button>
+
+            {/* Settings */}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t.settings}
+              className="rounded-xl border border-cream-300 bg-white p-2 transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-900"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            {/* Primary CTA */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-terracotta-500 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-terracotta-600"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">{t.addSubscription}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* KPI Cards */}
+        <section className="mb-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-3xl bg-pine-900 p-5 text-cream-100 shadow-sm dark:border dark:border-pine-800">
+            <div className="text-xs font-medium text-cream-300/80">{t.monthlySpend}</div>
+            <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
+              {formatMoney(metrics.monthly, settings.baseCurrency, settings.language)}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+            <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
+              {t.yearlySpend}
+            </div>
+            <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
+              {formatMoney(metrics.yearly, settings.baseCurrency, settings.language)}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+            <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
+              {t.activeCount}
+            </div>
+            <div className="mt-2 text-2xl font-bold tracking-tight sm:text-[26px]">
+              {metrics.activeCount}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-cream-300 bg-white p-5 shadow-sm dark:border-pine-800 dark:bg-pine-900">
+            <div className="text-xs font-medium text-pine-600 dark:text-cream-300/70">
+              {t.dueSoon}
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span
+                className={`text-2xl font-bold tracking-tight sm:text-[26px] ${
+                  metrics.dueSoon > 0 ? 'text-terracotta-500' : ''
+                }`}
+              >
+                {metrics.dueSoon}
+              </span>
+              <span className="hidden text-xs text-pine-600 dark:text-cream-300/60 sm:inline">
+                {t.dueSoonHint}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Controls bar */}
+        <section className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1 rounded-2xl border border-cream-300 bg-white p-1 dark:border-pine-800 dark:bg-pine-900">
+            <button
+              type="button"
+              onClick={() => setView('list')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
+                view === 'list'
+                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+              }`}
+            >
+              <List className="h-4 w-4" />
+              {t.listView}
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('calendar')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
+                view === 'calendar'
+                  ? 'bg-pine-900 text-cream-100 dark:bg-cream-200 dark:text-pine-950'
+                  : 'text-pine-700 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-pine-800'
+              }`}
+            >
+              <CalendarDays className="h-4 w-4" />
+              {t.calendarView}
+            </button>
+          </div>
+
+          {view === 'list' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-56 sm:flex-none">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-pine-600/60 dark:text-cream-300/50" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  className="w-full rounded-xl border border-cream-300 bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-800 dark:bg-pine-900"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+              >
+                <option value="all">{t.all}</option>
+                <option value="active">{t.active}</option>
+                <option value="paused">{t.paused}</option>
+              </select>
+
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as 'all' | Category)}
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+              >
+                <option value="all">{t.allCategories}</option>
+                {Object.entries(t.categories).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortMode)}
+                aria-label={t.sortBy}
+                className="rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm outline-none dark:border-pine-800 dark:bg-pine-900"
+              >
+                <option value="date">{t.sortDate}</option>
+                <option value="price">{t.sortPrice}</option>
+                <option value="name">{t.sortName}</option>
+              </select>
+            </div>
+          )}
+        </section>
+
+        {/* Main view */}
+        {view === 'calendar' ? (
+          <CalendarView
+            subscriptions={subscriptions}
+            baseCurrency={settings.baseCurrency}
+            rates={settings.rates}
+            language={settings.language}
+            t={t}
+            onSelectSubscription={(sub) => {
+              setEditing(sub);
+              setModalOpen(true);
+            }}
+          />
+        ) : subscriptions.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-cream-300 bg-white/70 px-6 py-14 text-center dark:border-pine-700 dark:bg-pine-900/50">
+            <SubaLogo className="mx-auto mb-4 h-12 w-12 opacity-90" />
+            <h2 className="text-lg font-semibold">{t.noSubscriptionsTitle}</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-pine-600 dark:text-cream-300/70">
+              {t.noSubscriptionsDesc}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-terracotta-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-terracotta-600"
+              >
+                <Plus className="h-4 w-4" />
+                {t.addSubscription}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubscriptions(createDemoSubscriptions())}
+                className="rounded-xl border border-cream-300 bg-white px-4 py-2.5 text-sm font-medium transition hover:border-pine-700 dark:border-pine-700 dark:bg-pine-800"
+              >
+                {t.loadDemo}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {filtered.map((sub) => {
+              const converted = convertCurrency(
+                sub.price,
+                sub.currency,
+                settings.baseCurrency,
+                settings.rates,
+              );
+              const isOverdue = sub.status === 'active' && daysUntil(sub.nextBillingDate) < 0;
+
+              return (
+                <article
+                  key={sub.id}
+                  className={`group flex flex-col gap-3 rounded-3xl border border-cream-300 bg-white p-4 shadow-sm transition hover:border-pine-600/30 dark:border-pine-800 dark:bg-pine-900 dark:hover:border-pine-600 sm:flex-row sm:items-center sm:justify-between ${
+                    sub.status === 'paused' ? 'opacity-65' : ''
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-bold text-white shadow-sm"
+                      style={{ backgroundColor: sub.color }}
+                    >
+                      {sub.name.slice(0, 1).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-[15px] font-semibold">{sub.name}</h3>
+                        {renderDueBadge(sub)}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-pine-600 dark:text-cream-300/70">
+                        <span>{t.categories[sub.category]}</span>
+                        <span>•</span>
+                        <span>{formatShortDate(sub.nextBillingDate, settings.language)}</span>
+                        {sub.paymentMethod && (
+                          <>
+                            <span>•</span>
+                            <span>{sub.paymentMethod}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 sm:justify-end">
+                    <div className="text-left sm:text-right">
+                      <div className="text-[15px] font-bold">
+                        {formatMoney(sub.price, sub.currency, settings.language)}{' '}
+                        <span className="text-xs font-normal text-pine-600 dark:text-cream-300/60">
+                          {cycleSuffix(sub.cycle)}
+                        </span>
+                      </div>
+                      {sub.currency !== settings.baseCurrency && (
+                        <div className="text-xs text-pine-600 dark:text-cream-300/70">
+                          ≈ {formatMoney(converted, settings.baseCurrency, settings.language)}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      {isOverdue && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdvanceCycle(sub.id)}
+                          title={t.markPaid}
+                          className="rounded-xl p-2 text-emerald-600 transition hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePause(sub.id)}
+                        title={sub.status === 'active' ? t.pause : t.resume}
+                        className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+                      >
+                        {sub.status === 'active' ? (
+                          <Pause className="h-4 w-4" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditing(sub);
+                          setModalOpen(true);
+                        }}
+                        title={t.edit}
+                        className="rounded-xl p-2 text-pine-600 transition hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(sub)}
+                        title={t.delete}
+                        className="rounded-xl p-2 text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      <SubscriptionModal
+        open={modalOpen}
+        initial={editing}
+        defaultCurrency={settings.baseCurrency}
+        t={t}
+        onClose={() => setModalOpen(false)}
+        onSave={handleSaveSubscription}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        t={t}
+        onClose={() => setSettingsOpen(false)}
+        onUpdateSettings={updateSettings}
+        onExport={handleExport}
+        onImport={handleImport}
+        onClearAll={handleClearAll}
+      />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-pine-900 px-4 py-2.5 text-sm font-medium text-cream-100 shadow-lg dark:bg-cream-100 dark:text-pine-950">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
