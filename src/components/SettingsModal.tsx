@@ -59,6 +59,7 @@ export function SettingsModal({
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [awaitingOtp, setAwaitingOtp] = useState(false);
+  const [showOtpInput, setShowOtpInput] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -128,12 +129,13 @@ export function SettingsModal({
           setSyncMsg({ kind: 'ok', text: t.authSignedIn });
         } else {
           setAwaitingOtp(true);
+          setShowOtpInput(false);
           setOtpCode('');
           setSyncMsg({
             kind: 'ok',
             text: isRu
-              ? 'Код подтверждения отправлен на почту. Введи его ниже.'
-              : 'Confirmation code sent to your email. Enter it below.',
+              ? 'Письмо отправлено. Подтверди почту по ссылке из письма, затем нажми «Я подтвердил(а) — Войти».'
+              : 'Confirmation email sent. Click the link in the email, then press "I verified — Sign in".',
           });
         }
       } else {
@@ -450,46 +452,67 @@ export function SettingsModal({
               </div>
             ) : awaitingOtp ? (
               <div className="space-y-2.5 pt-1">
-                <p className="text-xs text-pine-700 dark:text-cream-300/80">
+                <p className="text-xs leading-relaxed text-pine-700 dark:text-cream-300/80">
                   {isRu
-                    ? `Введи 6-значный код из письма, отправленного на ${email}`
-                    : `Enter the 6-digit code sent to ${email}`}
+                    ? `Мы отправили письмо на ${email}. Перейди по ссылке из письма, затем нажми кнопку ниже.`
+                    : `We sent an email to ${email}. Click the confirmation link, then press the button below.`}
                 </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleVerifyOtp();
-                    }}
-                    placeholder="000000"
-                    className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-center font-mono text-sm tracking-[0.25em] dark:border-pine-700 dark:bg-pine-900"
-                  />
-                  <button
-                    type="button"
-                    disabled={authBusy || otpCode.length < 6}
-                    onClick={() => void handleVerifyOtp()}
-                    className="rounded-xl bg-terracotta-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
-                  >
-                    {isRu ? 'Подтвердить' : 'Verify'}
-                  </button>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[11px]">
+
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleAuth('signin')}
+                  className="w-full rounded-xl bg-terracotta-500 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-terracotta-600 disabled:opacity-60"
+                >
+                  {isRu ? 'Я подтвердил(а) — Войти' : 'I verified — Sign in'}
+                </button>
+
+                {showOtpInput && (
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleVerifyOtp();
+                      }}
+                      placeholder="000000"
+                      className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-center font-mono text-sm tracking-[0.25em] dark:border-pine-700 dark:bg-pine-900"
+                    />
+                    <button
+                      type="button"
+                      disabled={authBusy || otpCode.length < 6}
+                      onClick={() => void handleVerifyOtp()}
+                      className="rounded-xl bg-pine-900 px-3.5 py-2 text-xs font-semibold text-cream-100 transition hover:bg-pine-800 disabled:opacity-60 dark:bg-cream-200 dark:text-pine-950"
+                    >
+                      {isRu ? 'Подтвердить' : 'Verify'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <button
                     type="button"
                     disabled={authBusy}
                     onClick={() => void handleResendOtp()}
                     className="font-medium text-pine-700 hover:underline dark:text-cream-300"
                   >
-                    {isRu ? 'Отправить код ещё раз' : 'Resend code'}
+                    {isRu ? 'Отправить ещё раз' : 'Resend email'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowOtpInput((v) => !v)}
+                    className="text-pine-600 hover:underline dark:text-cream-300/70"
+                  >
+                    {isRu ? 'У меня есть код' : 'I have a code'}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setAwaitingOtp(false);
+                      setShowOtpInput(false);
                       setOtpCode('');
                       setSyncMsg(null);
                     }}
