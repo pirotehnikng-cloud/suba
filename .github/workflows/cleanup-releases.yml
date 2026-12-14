@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       keep_tag:
-        description: 'Release tag to keep'
-        required: true
-        default: 'v0.5.2'
+        description: 'Release tag to keep (defaults to package.json version)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -15,12 +15,18 @@ jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
-      - name: Delete all releases and old tags except keep_tag
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Delete all releases and old tags except current version
         env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP_TAG: ${{ inputs.keep_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_KEEP_TAG: ${{ inputs.keep_tag }}
         run: |
           set -e
+          KEEP_TAG="${INPUT_KEEP_TAG:-v$(node -p "require('./package.json').version")}"
+          echo "Keeping release: $KEEP_TAG"
+
           # 1. Delete all releases (including untagged/drafts) except KEEP_TAG
           gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.tag_name != \"${KEEP_TAG}\") | \"\(.id) \(.tag_name)\"" | while read -r id tag; do
             [ -z "$id" ] && continue
