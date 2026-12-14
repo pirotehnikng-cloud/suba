@@ -9,6 +9,9 @@
     <a href="https://github.com/pirotehnikng-cloud/suba/releases">
       <img src="https://img.shields.io/github/downloads/pirotehnikng-cloud/suba/total?style=flat-square&color=DE6E46&labelColor=102A21&label=downloads" alt="Total downloads" />
     </a>
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/github/license/pirotehnikng-cloud/suba?style=flat-square&color=102A21&labelColor=091A15&label=license" alt="MIT License" />
+    </a>
   </p>
   <p>
     <a href="https://github.com/pirotehnikng-cloud/suba/releases/latest"><strong>Download for Windows (.exe / .msi)</strong></a>

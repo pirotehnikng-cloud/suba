@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.5.2",
   "description": "Suba — lightweight cross-platform subscription manager (Rust/Tauri, RU/EN, Supabase)",
+  "license": "MIT",
   "author": "Suba",
   "type": "module",
   "scripts": {
