@@ -5,6 +5,7 @@ import type {
   Category,
   Currency,
   ExchangeRates,
+  PaymentLogEntry,
   PriceHistoryEntry,
   Subscription,
   SubscriptionStatus,
@@ -55,6 +56,7 @@ interface EncryptedSubscriptionFields {
   price: number;
   currency: Currency;
   cycle: BillingCycle;
+  customIntervalDays?: number;
   nextBillingDate: string;
   category: Category;
   status: SubscriptionStatus;
@@ -66,6 +68,7 @@ interface EncryptedSubscriptionFields {
   cancelUrl?: string;
   tags?: string[];
   priceHistory?: PriceHistoryEntry[];
+  paymentLog?: PaymentLogEntry[];
   note?: string;
 }
 
@@ -140,6 +143,7 @@ async function subscriptionToRow(
     price: sub.price,
     currency: sub.currency,
     cycle: sub.cycle,
+    customIntervalDays: sub.customIntervalDays,
     nextBillingDate: sub.nextBillingDate,
     category: sub.category,
     status: sub.status,
@@ -151,6 +155,7 @@ async function subscriptionToRow(
     cancelUrl: sub.cancelUrl,
     tags: sub.tags,
     priceHistory: sub.priceHistory,
+    paymentLog: sub.paymentLog,
     note: sub.note,
   };
   const encryptedPayload = await encryptPayload(fields, key);

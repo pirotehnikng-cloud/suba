@@ -48,6 +48,7 @@ export function CalendarView({
         sub.cycle,
         cursor.year,
         cursor.month,
+        sub.customIntervalDays,
       );
       for (const iso of dates) {
         const list = map.get(iso) ?? [];

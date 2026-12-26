@@ -32,6 +32,7 @@ export interface Translations {
   perMonth: string;
   perQuarter: string;
   perYear: string;
+  perCustom: (days: number) => string;
   pause: string;
   resume: string;
   edit: string;
@@ -143,6 +144,7 @@ const ru: Translations = {
   perMonth: '/ мес.',
   perQuarter: '/ кв.',
   perYear: '/ год',
+  perCustom: (days) => `/ ${days} дн.`,
   pause: 'Пауза',
   resume: 'Возобновить',
   edit: 'Изменить',
@@ -214,6 +216,7 @@ const ru: Translations = {
     monthly: 'Ежемесячно',
     quarterly: 'Ежеквартально',
     yearly: 'Ежегодно',
+    custom: 'Свой интервал',
   },
   categories: {
     streaming: 'Стриминг',
@@ -265,6 +268,7 @@ const en: Translations = {
   perMonth: '/ mo',
   perQuarter: '/ qtr',
   perYear: '/ yr',
+  perCustom: (days) => `/ ${days}d`,
   pause: 'Pause',
   resume: 'Resume',
   edit: 'Edit',
@@ -336,6 +340,7 @@ const en: Translations = {
     monthly: 'Monthly',
     quarterly: 'Quarterly',
     yearly: 'Yearly',
+    custom: 'Custom interval',
   },
   categories: {
     streaming: 'Streaming',

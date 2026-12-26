@@ -17,7 +17,11 @@ export function parseISODate(iso: string): Date {
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
-export function advanceDate(iso: string, cycle: BillingCycle): string {
+export function advanceDate(
+  iso: string,
+  cycle: BillingCycle,
+  customIntervalDays?: number,
+): string {
   const date = parseISODate(iso);
   switch (cycle) {
     case 'weekly':
@@ -32,6 +36,9 @@ export function advanceDate(iso: string, cycle: BillingCycle): string {
     case 'yearly':
       date.setFullYear(date.getFullYear() + 1);
       break;
+    case 'custom':
+      date.setDate(date.getDate() + Math.max(1, customIntervalDays || 30));
+      break;
   }
   return toISODate(date);
 }
@@ -39,12 +46,16 @@ export function advanceDate(iso: string, cycle: BillingCycle): string {
 /**
  * Ensures nextBillingDate is today or in the future by stepping forward by billing cycle.
  */
-export function normalizeUpcomingDate(iso: string, cycle: BillingCycle): string {
+export function normalizeUpcomingDate(
+  iso: string,
+  cycle: BillingCycle,
+  customIntervalDays?: number,
+): string {
   const today = parseISODate(todayISO());
   let current = iso;
   let guard = 0;
   while (parseISODate(current) < today && guard < 120) {
-    current = advanceDate(current, cycle);
+    current = advanceDate(current, cycle, customIntervalDays);
     guard += 1;
   }
   return current;
@@ -90,10 +101,12 @@ export function getBillingOccurrencesInMonth(
   cycle: BillingCycle,
   year: number,
   month: number,
+  customIntervalDays?: number,
 ): string[] {
   const monthStart = new Date(year, month, 1);
   const monthEnd = new Date(year, month + 1, 0);
   const results: string[] = [];
+  const stepDays = Math.max(1, customIntervalDays || 30);
 
   let cursor = parseISODate(startIso);
   // Step backward if the anchor is after this month
@@ -104,6 +117,7 @@ export function getBillingOccurrencesInMonth(
     if (cycle === 'monthly') prev.setMonth(prev.getMonth() - 1);
     if (cycle === 'quarterly') prev.setMonth(prev.getMonth() - 3);
     if (cycle === 'yearly') prev.setFullYear(prev.getFullYear() - 1);
+    if (cycle === 'custom') prev.setDate(prev.getDate() - stepDays);
     cursor = prev;
     guard += 1;
   }
@@ -119,6 +133,7 @@ export function getBillingOccurrencesInMonth(
     if (cycle === 'monthly') next.setMonth(next.getMonth() + 1);
     if (cycle === 'quarterly') next.setMonth(next.getMonth() + 3);
     if (cycle === 'yearly') next.setFullYear(next.getFullYear() + 1);
+    if (cycle === 'custom') next.setDate(next.getDate() + stepDays);
     cursor = next;
     guard += 1;
   }

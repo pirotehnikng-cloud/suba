@@ -68,7 +68,7 @@ function escapeIcs(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
-function rruleForCycle(cycle: Subscription['cycle']): string {
+function rruleForCycle(cycle: Subscription['cycle'], customIntervalDays?: number): string {
   switch (cycle) {
     case 'weekly':
       return 'FREQ=WEEKLY';
@@ -78,6 +78,8 @@ function rruleForCycle(cycle: Subscription['cycle']): string {
       return 'FREQ=MONTHLY;INTERVAL=3';
     case 'yearly':
       return 'FREQ=YEARLY';
+    case 'custom':
+      return `FREQ=DAILY;INTERVAL=${Math.max(1, customIntervalDays || 30)}`;
   }
 }
 
@@ -107,7 +109,7 @@ export function exportSubscriptionsIcs(subscriptions: Subscription[], t: Transla
       `UID:${sub.id}@suba.app`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${dt}`,
-      `RRULE:${rruleForCycle(sub.cycle)}`,
+      `RRULE:${rruleForCycle(sub.cycle, sub.customIntervalDays)}`,
       `SUMMARY:${escapeIcs(summary)}`,
       `DESCRIPTION:${escapeIcs(descParts.join(' • '))}`,
       'END:VEVENT',

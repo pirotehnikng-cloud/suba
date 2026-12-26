@@ -36,7 +36,11 @@ export function effectivePrice(sub: { price: number; splitCount?: number }): num
   return sub.price / split;
 }
 
-export function toMonthlyAmount(price: number, cycle: BillingCycle): number {
+export function toMonthlyAmount(
+  price: number,
+  cycle: BillingCycle,
+  customIntervalDays?: number,
+): number {
   switch (cycle) {
     case 'weekly':
       return (price * 52) / 12;
@@ -46,11 +50,19 @@ export function toMonthlyAmount(price: number, cycle: BillingCycle): number {
       return price / 3;
     case 'yearly':
       return price / 12;
+    case 'custom': {
+      const days = Math.max(1, customIntervalDays || 30);
+      return (price * (365.25 / 12)) / days;
+    }
   }
 }
 
-export function toYearlyAmount(price: number, cycle: BillingCycle): number {
-  return toMonthlyAmount(price, cycle) * 12;
+export function toYearlyAmount(
+  price: number,
+  cycle: BillingCycle,
+  customIntervalDays?: number,
+): number {
+  return toMonthlyAmount(price, cycle, customIntervalDays) * 12;
 }
 
 export function formatMoney(amount: number, currency: Currency, locale: string): string {
@@ -87,7 +99,7 @@ export const CATEGORY_COLORS: Record<Category, string> = {
   music: '#10B981',
   cloud: '#3B82F6',
   productivity: '#6366F1',
-  ai: '#0F2A22',
+  ai: '#0EA5E9',
   gaming: '#8B5CF6',
   utilities: '#F59E0B',
   health: '#EC4899',

@@ -24,6 +24,18 @@
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="./docs/screenshots/dashboard-dark.png" width="49%" alt="Suba Dashboard (Dark Mode)" />
+  <img src="./docs/screenshots/calendar-light.png" width="49%" alt="Suba Calendar (Light Mode)" />
+</p>
+<p align="center">
+  <img src="./docs/screenshots/analytics-dark.png" width="75%" alt="Suba Analytics View" />
+</p>
+
+---
+
 ## Overview
 
 **Suba** is a free, open-source, privacy-first app for tracking recurring subscriptions on **Windows (Rust / Tauri v2)** and **iOS / Android / Web (PWA)**, backed by **Supabase** with client-side **AES-256-GCM** end-to-end encryption.
@@ -37,7 +49,10 @@
 ## Key Features
 
 ### Subscription Tracking
-* **Rich subscription records:** name, price, currency (`USD`, `EUR`, `RUB`, `KZT`), billing cycle (`weekly / monthly / quarterly / yearly`), next renewal date, category, payment method, reminder lead time (`N` days), and notes.
+* **Rich subscription records:** name, price, currency (`USD`, `EUR`, `RUB`, `KZT`), billing cycle (`weekly / monthly / quarterly / yearly / custom every N days`), next renewal date, category, payment method, reminder lead time (`N` days), and notes.
+* **Annual plan savings calculator:** compare monthly vs annual pricing right inside the subscription modal.
+* **Payment ledger:** mark renewals as paid to log payment history and advance the next billing date.
+* **Local bank statement import (CSV):** parse bank exports 100% locally on your device to auto-detect recurring subscriptions.
 * **Built-in offline brand icons** (zero external CDN requests, auto-matched in EN & RU): Netflix, YouTube Premium, Spotify, Twitch, Yandex Plus, Kinopoisk, VK Music, ChatGPT, Claude, Gemini, GitHub Copilot, Midjourney / Cursor / Perplexity, Figma, Notion, Adobe, iCloud+, Google One, Microsoft 365, Dropbox, Telegram Premium, Discord Nitro, PlayStation Plus, Xbox Game Pass, Steam, Ozon Premium, SberPrime, Mir, VPN, and more.
 * **Free Trial flag (`Trial`)** with a distinct badge and reminder message so you never forget to cancel before a charge.
 * **Shared / family split (`÷2`, `÷4`…)** — totals, analytics, and exports reflect only your personal share.
@@ -64,7 +79,7 @@
 * **Launch at startup** (`tauri-plugin-autostart`) — toggle in Settings.
 * **Window state persistence** (`tauri-plugin-window-state`) — remembers size and position across restarts.
 * **Automatic title bar theming** — native Windows frame follows your light/dark theme.
-* **About & Update checker** — checks the latest GitHub Release directly inside the app.
+* **OS Keyring integration (`keyring`):** optionally store your E2EE sync key in the native Windows Credential Manager / macOS Keychain / Linux Secret Service so you don't have to re-enter your password after reboot.
 
 ### Privacy, Backup & Export
 * **Privacy mode (eye icon)** — hides all monetary amounts (`••••`) in one click.
@@ -87,11 +102,11 @@
 
 ## Installation
 
-### Windows
+### Desktop (Windows, macOS, Linux)
 Go to **[Releases](https://github.com/pirotehnikng-cloud/suba/releases/latest)** and pick your preferred build:
-* **`Suba_*_x64-setup.exe`** — lightweight NSIS installer.
-* **`Suba_*_x64_en-US.msi`** — standard MSI package.
-* **`Suba-*-portable.exe`** — standalone portable executable (no install required).
+* **Windows:** `Suba_*_x64-setup.exe` (NSIS installer), `Suba_*_x64_en-US.msi`, or `Suba-*-portable.exe` (portable).
+* **macOS:** `.dmg` installer.
+* **Linux:** `.AppImage` or `.deb` package.
 
 ### iPhone (iOS PWA)
 1. Open **[https://pirotehnikng-cloud.github.io/suba/app/](https://pirotehnikng-cloud.github.io/suba/app/)** in **Safari**.

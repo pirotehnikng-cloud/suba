@@ -45,10 +45,17 @@ export function AnalyticsView({
     let monthlyTotal = 0;
     let yearlyTotal = 0;
     let archivedMonthlySaved = 0;
+    let totalRecordedPaid = 0;
     let trialCount = 0;
     const byCategory = new Map<Category, number>();
     const byCurrency = new Map<Currency, number>();
     const byMethod = new Map<string, number>();
+
+    for (const sub of subscriptions) {
+      for (const entry of sub.paymentLog ?? []) {
+        totalRecordedPaid += convertCurrency(entry.price, entry.currency, baseCurrency, rates);
+      }
+    }
 
     for (const sub of archived) {
       archivedMonthlySaved += convertCurrency(
@@ -62,13 +69,13 @@ export function AnalyticsView({
     const topItems = active.map((sub) => {
       const share = effectivePrice(sub);
       const monthly = convertCurrency(
-        toMonthlyAmount(share, sub.cycle),
+        toMonthlyAmount(share, sub.cycle, sub.customIntervalDays),
         sub.currency,
         baseCurrency,
         rates,
       );
       const yearly = convertCurrency(
-        toYearlyAmount(share, sub.cycle),
+        toYearlyAmount(share, sub.cycle, sub.customIntervalDays),
         sub.currency,
         baseCurrency,
         rates,
@@ -114,6 +121,7 @@ export function AnalyticsView({
       yearlyTotal,
       archivedCount: archived.length,
       archivedMonthlySaved,
+      totalRecordedPaid,
       trialCount,
       categories,
       currencies,
@@ -185,23 +193,37 @@ export function AnalyticsView({
         )}
       </div>
 
-      {/* Savings from archived subscriptions */}
-      {stats.archivedCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-200 bg-emerald-50/70 px-5 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-          <div className="flex items-center gap-3">
-            <PiggyBank className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
-            <div>
-              <div className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
-                {isRu
-                  ? `Экономия на отменённых (${stats.archivedCount})`
-                  : `Saved from cancelled (${stats.archivedCount})`}
-              </div>
-              <div className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                {money(stats.archivedMonthlySaved)} {t.perMonth} •{' '}
-                {money(stats.archivedMonthlySaved * 12)} {t.perYear}
+      {/* Savings & Payment Ledger summary */}
+      {(stats.archivedCount > 0 || stats.totalRecordedPaid > 0) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {stats.archivedCount > 0 && (
+            <div className="flex items-center gap-3 rounded-3xl border border-emerald-200 bg-emerald-50/70 px-5 py-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+              <PiggyBank className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+              <div>
+                <div className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                  {isRu
+                    ? `Экономия на отменённых (${stats.archivedCount})`
+                    : `Saved from cancelled (${stats.archivedCount})`}
+                </div>
+                <div className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                  {money(stats.archivedMonthlySaved)} {t.perMonth} •{' '}
+                  {money(stats.archivedMonthlySaved * 12)} {t.perYear}
+                </div>
               </div>
             </div>
-          </div>
+          )}
+          {stats.totalRecordedPaid > 0 && (
+            <div className="flex items-center gap-3 rounded-3xl border border-cream-300 bg-white px-5 py-4 dark:border-pine-800 dark:bg-pine-900">
+              <div>
+                <div className="text-sm font-semibold">
+                  {isRu ? 'Зафиксировано в журнале оплат' : 'Recorded in payment ledger'}
+                </div>
+                <div className="text-xs text-pine-600 dark:text-cream-300/70">
+                  {money(stats.totalRecordedPaid)}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

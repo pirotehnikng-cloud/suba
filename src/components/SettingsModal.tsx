@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarPlus, Cloud, Download, FileSpreadsheet, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { Bell, CalendarPlus, Cloud, Download, FileSpreadsheet, KeyRound, Landmark, Lock, LogOut, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart';
 import type { AppSettings, Currency, Language, Theme } from '../types';
 import { hashPin } from '../lib/crypto';
 import { CURRENCIES, fetchLiveRates } from '../lib/currency';
 import type { Translations } from '../lib/i18n';
+import { deleteSyncSecret, saveSyncSecret } from '../lib/keyring';
 import { isTauriEnv } from '../lib/notifications';
 import {
   clearEncryptionKey,
@@ -27,6 +28,7 @@ interface SettingsModalProps {
   onExportCsv: () => void;
   onExportIcs: () => void;
   onImport: (file: File) => void;
+  onOpenBankImport: () => void;
   onClearAll: () => void;
   onSyncNow: () => Promise<void>;
   onAuthChanged: () => Promise<void>;
@@ -47,6 +49,7 @@ export function SettingsModal({
   onExportCsv,
   onExportIcs,
   onImport,
+  onOpenBankImport,
   onClearAll,
   onSyncNow,
   onAuthChanged,
@@ -122,6 +125,9 @@ export function SettingsModal({
         if (error) throw error;
         if (data.session && data.user) {
           await unlockEncryptionKey(password, data.user.id);
+          if (settings.rememberSyncKey) {
+            await saveSyncSecret(data.user.id, password);
+          }
           await onAuthChanged();
           setPassword('');
           setAwaitingOtp(false);
@@ -146,6 +152,9 @@ export function SettingsModal({
         if (error) throw error;
         if (data.user) {
           await unlockEncryptionKey(password, data.user.id);
+          if (settings.rememberSyncKey) {
+            await saveSyncSecret(data.user.id, password);
+          }
         }
         await onAuthChanged();
         setPassword('');
@@ -165,6 +174,9 @@ export function SettingsModal({
     setSyncMsg(null);
     try {
       await unlockEncryptionKey(unlockPassword, userId);
+      if (settings.rememberSyncKey) {
+        await saveSyncSecret(userId, unlockPassword);
+      }
       await onAuthChanged();
       setUnlockPassword('');
       setSyncMsg({ kind: 'ok', text: t.synced });
@@ -236,6 +248,9 @@ export function SettingsModal({
 
   const handleSignOut = async () => {
     clearEncryptionKey();
+    if (userId) {
+      await deleteSyncSecret(userId);
+    }
     const client = getSupabaseClient();
     await client.auth.signOut();
     await onAuthChanged();
@@ -373,6 +388,29 @@ export function SettingsModal({
             <p className="text-xs leading-relaxed text-pine-700 dark:text-cream-300/80">
               {t.syncDesc}
             </p>
+
+            {isTauriEnv() && (
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-cream-200 bg-white px-3 py-2 text-xs font-medium dark:border-pine-800 dark:bg-pine-900">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.rememberSyncKey)}
+                  onChange={async (e) => {
+                    const enabled = e.target.checked;
+                    onUpdateSettings({ rememberSyncKey: enabled });
+                    if (!enabled && userId) {
+                      await deleteSyncSecret(userId);
+                    }
+                  }}
+                  className="h-3.5 w-3.5 accent-terracotta-500"
+                />
+                <KeyRound className="h-3.5 w-3.5 text-terracotta-500" />
+                <span>
+                  {isRu
+                    ? 'Запомнить ключ шифрования в системе (без повторного ввода пароля)'
+                    : 'Remember encryption key in OS keychain'}
+                </span>
+              </label>
+            )}
 
             {userEmail ? (
               <div className="space-y-2.5 pt-1">
@@ -684,6 +722,18 @@ export function SettingsModal({
                   e.target.value = '';
                 }}
               />
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBankImport();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3.5 py-2 text-sm font-medium transition hover:border-terracotta-500 dark:border-pine-700 dark:bg-pine-800"
+              >
+                <Landmark className="h-4 w-4 text-terracotta-500" />
+                {isRu ? 'Выписка банка (CSV)' : 'Bank CSV'}
+              </button>
 
               <button
                 type="button"

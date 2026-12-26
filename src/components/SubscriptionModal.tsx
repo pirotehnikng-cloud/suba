@@ -29,7 +29,7 @@ const CATEGORIES: Category[] = [
   'other',
 ];
 
-const CYCLES: BillingCycle[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
+const CYCLES: BillingCycle[] = ['weekly', 'monthly', 'quarterly', 'yearly', 'custom'];
 
 export function SubscriptionModal({
   open,
@@ -43,6 +43,8 @@ export function SubscriptionModal({
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState<Currency>(defaultCurrency);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [customIntervalDays, setCustomIntervalDays] = useState('30');
+  const [annualComparePrice, setAnnualComparePrice] = useState('');
   const [nextBillingDate, setNextBillingDate] = useState(todayISO());
   const [category, setCategory] = useState<Category>('other');
   const [reminderDays, setReminderDays] = useState('3');
@@ -61,6 +63,8 @@ export function SubscriptionModal({
       setPrice(String(initial.price));
       setCurrency(initial.currency);
       setCycle(initial.cycle);
+      setCustomIntervalDays(String(initial.customIntervalDays || 30));
+      setAnnualComparePrice('');
       setNextBillingDate(initial.nextBillingDate);
       setCategory(initial.category);
       setReminderDays(String(initial.reminderDays));
@@ -76,6 +80,8 @@ export function SubscriptionModal({
       setPrice('');
       setCurrency(defaultCurrency);
       setCycle('monthly');
+      setCustomIntervalDays('30');
+      setAnnualComparePrice('');
       setNextBillingDate(todayISO());
       setCategory('streaming');
       setReminderDays('3');
@@ -119,6 +125,8 @@ export function SubscriptionModal({
         price: numericPrice,
         currency,
         cycle,
+        customIntervalDays:
+          cycle === 'custom' ? Math.max(1, parseInt(customIntervalDays, 10) || 30) : undefined,
         nextBillingDate,
         category,
         status: initial?.status ?? 'active',
@@ -269,6 +277,69 @@ export function SubscriptionModal({
             </div>
           </div>
 
+          {cycle === 'custom' && (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">
+                {t.daysBefore === 'дн.' ? 'Интервал (каждые N дней)' : 'Repeat every N days'}
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="3650"
+                required
+                value={customIntervalDays}
+                onChange={(e) => setCustomIntervalDays(e.target.value)}
+                className="w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-terracotta-500 dark:border-pine-700 dark:bg-pine-950"
+              />
+            </div>
+          )}
+
+          {cycle === 'monthly' && parseFloat(price.replace(',', '.')) > 0 && (
+            <div className="rounded-xl border border-cream-200 bg-cream-100/70 p-3 text-xs dark:border-pine-700 dark:bg-pine-950/60">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">
+                  {t.daysBefore === 'дн.'
+                    ? 'Калькулятор годового тарифа:'
+                    : 'Annual plan savings check:'}
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={annualComparePrice}
+                  onChange={(e) => setAnnualComparePrice(e.target.value)}
+                  placeholder={
+                    t.daysBefore === 'дн.' ? 'Цена за год?' : 'Annual price?'
+                  }
+                  className="w-32 rounded-lg border border-cream-300 bg-white px-2.5 py-1 text-xs dark:border-pine-700 dark:bg-pine-900"
+                />
+              </div>
+              {(() => {
+                const m = parseFloat(price.replace(',', '.'));
+                const y = parseFloat(annualComparePrice.replace(',', '.'));
+                if (!y || y <= 0 || !m || m <= 0) return null;
+                const diff = m * 12 - y;
+                const pct = Math.round((diff / (m * 12)) * 100);
+                if (diff <= 0) {
+                  return (
+                    <div className="mt-1.5 text-pine-600 dark:text-cream-300/70">
+                      {t.daysBefore === 'дн.'
+                        ? 'Помесячная оплата не дороже годовой.'
+                        : 'Monthly is not more expensive than annual.'}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="mt-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                    {t.daysBefore === 'дн.'
+                      ? `Экономия за год: ${diff.toFixed(2)} ${currency} (${pct}%)`
+                      : `Yearly savings: ${diff.toFixed(2)} ${currency} (${pct}%)`}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-medium">{t.categoryLabel}</label>
@@ -400,6 +471,25 @@ export function SubscriptionModal({
                   .map((entry, idx) => (
                     <div key={`${entry.changedAt}-${idx}`}>
                       {entry.price} {entry.currency} — {entry.changedAt.slice(0, 10)}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {initial?.paymentLog && initial.paymentLog.length > 0 && (
+            <div className="rounded-xl border border-cream-200 bg-cream-100/70 p-3 text-xs dark:border-pine-700 dark:bg-pine-950/60">
+              <div className="mb-1 font-semibold">
+                {t.daysBefore === 'дн.' ? 'Журнал оплат' : 'Payment history'}
+              </div>
+              <div className="space-y-0.5 text-pine-700 dark:text-cream-300/80">
+                {initial.paymentLog
+                  .slice()
+                  .reverse()
+                  .slice(0, 6)
+                  .map((entry, idx) => (
+                    <div key={`${entry.paidAt}-${idx}`}>
+                      ✓ {entry.paidAt} — {entry.price} {entry.currency}
                     </div>
                   ))}
               </div>

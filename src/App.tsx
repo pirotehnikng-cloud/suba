@@ -33,9 +33,10 @@ import {
   toMonthlyAmount,
   toYearlyAmount,
 } from './lib/currency';
-import { advanceDate, daysUntil, formatShortDate } from './lib/dates';
+import { advanceDate, daysUntil, formatShortDate, todayISO } from './lib/dates';
 import { exportSubscriptionsCsv, exportSubscriptionsIcs } from './lib/export';
 import { translations } from './lib/i18n';
+import { loadSyncSecret } from './lib/keyring';
 import { checkAndNotifyUpcoming, isTauriEnv } from './lib/notifications';
 import { createDemoSubscriptions } from './lib/presets';
 import { localStore } from './lib/storage';
@@ -46,9 +47,11 @@ import {
   pushRemoteSettings,
   pushSingleSubscription,
   syncWithSupabase,
+  unlockEncryptionKey,
 } from './lib/supabase';
 import { AboutModal } from './components/AboutModal';
 import { AnalyticsView } from './components/AnalyticsView';
+import { BankImportModal } from './components/BankImportModal';
 import { CalendarView } from './components/CalendarView';
 import { PinLockScreen } from './components/PinLockScreen';
 import { ServiceIcon } from './components/ServiceIcon';
@@ -76,6 +79,7 @@ export default function App() {
   const [editing, setEditing] = useState<Subscription | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [bankImportOpen, setBankImportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -118,7 +122,14 @@ export default function App() {
       const user = await getCurrentUser();
       setUserEmail(user?.email ?? null);
       setUserId(user?.id ?? null);
-      const unlocked = hasEncryptionKey();
+      let unlocked = hasEncryptionKey();
+      if (user && !unlocked && settings.rememberSyncKey) {
+        const storedSecret = await loadSyncSecret(user.id);
+        if (storedSecret) {
+          await unlockEncryptionKey(storedSecret, user.id);
+          unlocked = hasEncryptionKey();
+        }
+      }
       setEncryptionUnlocked(unlocked);
       if (user && unlocked) {
         await runSync();
@@ -263,18 +274,25 @@ export default function App() {
 
   const handleAdvanceCycle = (id: string) => {
     let updatedItem: Subscription | null = null;
+    const paidAt = todayISO();
     setSubscriptions((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
+        const nextLog = [
+          ...(item.paymentLog ?? []),
+          { paidAt, price: effectivePrice(item), currency: item.currency },
+        ].slice(-24);
         updatedItem = {
           ...item,
-          nextBillingDate: advanceDate(item.nextBillingDate, item.cycle),
+          nextBillingDate: advanceDate(item.nextBillingDate, item.cycle, item.customIntervalDays),
+          paymentLog: nextLog,
           updatedAt: new Date().toISOString(),
         };
         return updatedItem;
       }),
     );
     if (userEmail && updatedItem) void pushSingleSubscription(updatedItem).catch(() => {});
+    showToast(isRu ? 'Оплата зафиксирована в журнале' : 'Payment recorded in ledger');
   };
 
   const handleToggleArchive = (id: string) => {
@@ -362,13 +380,13 @@ export default function App() {
     for (const sub of active) {
       const share = effectivePrice(sub);
       monthly += convertCurrency(
-        toMonthlyAmount(share, sub.cycle),
+        toMonthlyAmount(share, sub.cycle, sub.customIntervalDays),
         sub.currency,
         settings.baseCurrency,
         settings.rates,
       );
       yearly += convertCurrency(
-        toYearlyAmount(share, sub.cycle),
+        toYearlyAmount(share, sub.cycle, sub.customIntervalDays),
         sub.currency,
         settings.baseCurrency,
         settings.rates,
@@ -411,13 +429,13 @@ export default function App() {
       if (sortBy === 'date') return a.nextBillingDate.localeCompare(b.nextBillingDate);
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       const aMonthly = convertCurrency(
-        toMonthlyAmount(a.price, a.cycle),
+        toMonthlyAmount(effectivePrice(a), a.cycle, a.customIntervalDays),
         a.currency,
         settings.baseCurrency,
         settings.rates,
       );
       const bMonthly = convertCurrency(
-        toMonthlyAmount(b.price, b.cycle),
+        toMonthlyAmount(effectivePrice(b), b.cycle, b.customIntervalDays),
         b.currency,
         settings.baseCurrency,
         settings.rates,
@@ -437,10 +455,11 @@ export default function App() {
     settings.rates,
   ]);
 
-  const cycleSuffix = (cycle: Subscription['cycle']) => {
-    if (cycle === 'weekly') return t.perWeek;
-    if (cycle === 'monthly') return t.perMonth;
-    if (cycle === 'quarterly') return t.perQuarter;
+  const cycleSuffix = (sub: Subscription) => {
+    if (sub.cycle === 'weekly') return t.perWeek;
+    if (sub.cycle === 'monthly') return t.perMonth;
+    if (sub.cycle === 'quarterly') return t.perQuarter;
+    if (sub.cycle === 'custom') return t.perCustom(sub.customIntervalDays || 30);
     return t.perYear;
   };
 
@@ -955,7 +974,7 @@ export default function App() {
                       <div className="text-[15px] font-bold">
                         {money(share, sub.currency)}{' '}
                         <span className="text-xs font-normal text-pine-600 dark:text-cream-300/60">
-                          {cycleSuffix(sub.cycle)}
+                          {cycleSuffix(sub)}
                         </span>
                       </div>
                       {sub.currency !== settings.baseCurrency && (
@@ -987,12 +1006,16 @@ export default function App() {
                           <ExternalLink className="h-4 w-4" />
                         </a>
                       )}
-                      {isOverdue && (
+                      {(isOverdue || sub.status === 'active') && (
                         <button
                           type="button"
                           onClick={() => handleAdvanceCycle(sub.id)}
                           title={t.markPaid}
-                          className="rounded-xl p-2 text-emerald-600 transition hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50"
+                          className={`rounded-xl p-2 transition ${
+                            isOverdue
+                              ? 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50'
+                              : 'text-pine-600 hover:bg-cream-200 dark:text-cream-300 dark:hover:bg-pine-800'
+                          }`}
                         >
                           <CheckCircle2 className="h-4 w-4" />
                         </button>
@@ -1092,9 +1115,27 @@ export default function App() {
         onExportCsv={() => exportSubscriptionsCsv(visibleSubscriptions, settings, t)}
         onExportIcs={() => exportSubscriptionsIcs(visibleSubscriptions, t)}
         onImport={handleImport}
+        onOpenBankImport={() => setBankImportOpen(true)}
         onClearAll={handleClearAll}
         onSyncNow={runSync}
         onAuthChanged={refreshAuthAndSync}
+      />
+
+      <BankImportModal
+        open={bankImportOpen}
+        defaultCurrency={settings.baseCurrency}
+        language={settings.language}
+        t={t}
+        onClose={() => setBankImportOpen(false)}
+        onImportSubscriptions={(items) => {
+          setSubscriptions((prev) => [...items, ...prev]);
+          if (userEmail) {
+            items.forEach((item) => {
+              void pushSingleSubscription(item).catch(() => {});
+            });
+          }
+          showToast(t.importSuccess(items.length));
+        }}
       />
 
       <AboutModal

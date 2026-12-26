@@ -24,6 +24,7 @@ export function getDefaultSettings(): AppSettings {
     notificationsEnabled: true,
     privacyMode: false,
     pinHash: undefined,
+    rememberSyncKey: false,
   };
 }
 
@@ -75,6 +76,7 @@ export const localStore = {
             : true,
         privacyMode: Boolean(parsed.privacyMode),
         pinHash: typeof parsed.pinHash === 'string' && parsed.pinHash ? parsed.pinHash : undefined,
+        rememberSyncKey: Boolean(parsed.rememberSyncKey),
       };
     } catch {
       return fallback;
